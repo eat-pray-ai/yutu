@@ -99,4 +99,7 @@ require (
 	rsc.io/ordered v1.1.1 // indirect
 )
 
-tool github.com/tc-hib/go-winres
+tool (
+	github.com/eat-pray-ai/yutu/internal/tools/prehooks
+	github.com/tc-hib/go-winres
+)
