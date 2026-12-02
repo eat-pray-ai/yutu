@@ -10,8 +10,8 @@ Feel free to contribute to the project under these conventions:
 Install Git hooks to automate code hygiene, license headers, and test checks:
 
 ```shell
-❯ ./scripts/pre-hooks.sh install
-❯ ./scripts/pre-hooks.sh help
+❯ go tool prehooks install
+❯ go tool prehooks help
 ```
 
 Here are some commands which may useful.
