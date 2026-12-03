@@ -4,15 +4,14 @@
 package auth
 
 import (
+	"cmp"
 	"context"
-	"encoding/base64"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -158,20 +157,8 @@ func (s *svc) openURL(url string) (err error) {
 
 func WithCredential(cred string, fsys fs.FS) Option {
 	return func(s *svc) {
-		// cred > YUTU_CREDENTIAL
-		envCred, ok := os.LookupEnv("YUTU_CREDENTIAL")
-		if cred == "" && ok {
-			cred = envCred
-		} else if cred == "" {
-			cred = s.credFile
-		}
-		// 1. cred is a file path
-		// 2. cred is a Base64 encoded string
-		// 3. cred is a JSON string
-		absCred, _ := filepath.Abs(cred)
-		relCred, _ := filepath.Rel(*pkg.RootDir, absCred)
-		relCred = strings.ReplaceAll(relCred, `\`, `/`)
-
+		cred = cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"), s.credFile)
+		absCred, relCred := utils.ResolveFSPath(*pkg.RootDir, cred)
 		if _, err := fs.Stat(fsys, relCred); err == nil {
 			s.credFile = absCred
 			credBytes, err := fs.ReadFile(fsys, relCred)
@@ -185,34 +172,20 @@ func WithCredential(cred string, fsys fs.FS) Option {
 			return
 		}
 
-		if credB64, err := base64.StdEncoding.DecodeString(cred); err == nil {
-			s.Credential = string(credB64)
-		} else if utils.IsJson(cred) {
-			s.Credential = cred
-		} else {
+		decoded, err := utils.DecodeInlineJSON(cred)
+		if err != nil {
 			s.initErr = fmt.Errorf("%s: %w", parseSecretFailed, err)
 			slog.Error(parseSecretFailed, "hint", authHint, "error", err)
+			return
 		}
+		s.Credential = decoded
 	}
 }
 
 func WithCacheToken(token string, fsys fs.FS) Option {
 	return func(s *svc) {
-		// token > YUTU_CACHE_TOKEN
-		envToken, ok := os.LookupEnv("YUTU_CACHE_TOKEN")
-		if token == "" && ok {
-			token = envToken
-		} else if token == "" {
-			token = "youtube.token.json"
-		}
-
-		// 1. token is a file path
-		// 2. token is a Base64 encoded string
-		// 3. token is a JSON string
-		absToken, _ := filepath.Abs(token)
-		relToken, _ := filepath.Rel(*pkg.RootDir, absToken)
-		relToken = strings.ReplaceAll(relToken, `\`, `/`)
-
+		token = cmp.Or(token, os.Getenv("YUTU_CACHE_TOKEN"), "youtube.token.json")
+		absToken, relToken := utils.ResolveFSPath(*pkg.RootDir, token)
 		if _, err := fs.Stat(fsys, relToken); err == nil {
 			tokenBytes, err := fs.ReadFile(fsys, relToken)
 			if err != nil {
@@ -226,12 +199,11 @@ func WithCacheToken(token string, fsys fs.FS) Option {
 			return
 		}
 
-		if tokenB64, err := base64.StdEncoding.DecodeString(token); err == nil {
-			s.CacheToken = string(tokenB64)
-		} else if utils.IsJson(token) {
-			s.CacheToken = token
-		} else {
+		decoded, err := utils.DecodeInlineJSON(token)
+		if err != nil {
 			slog.Warn(parseTokenFailed, "token", token, "error", err)
+			return
 		}
+		s.CacheToken = decoded
 	}
 }

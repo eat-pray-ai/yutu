@@ -5,9 +5,11 @@ package utils
 
 import (
 	"bytes"
+	"encoding/base64"
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -466,6 +468,47 @@ func TestJoinKeywords(t *testing.T) {
 			}
 			if !slices.Equal(in, tt.in) {
 				t.Errorf("input mutated: %v", tt.in)
+			}
+		})
+	}
+}
+
+func TestResolveFSPath(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAbs := filepath.Join(cwd, "sub", "client_secret.json")
+
+	gotAbs, gotRel := ResolveFSPath(cwd, filepath.Join("sub", "client_secret.json"))
+	if gotAbs != wantAbs {
+		t.Errorf("absPath = %q, want %q", gotAbs, wantAbs)
+	}
+	if gotRel != "sub/client_secret.json" {
+		t.Errorf("relPath = %q, want %q", gotRel, "sub/client_secret.json")
+	}
+}
+
+func TestDecodeInlineJSON(t *testing.T) {
+	rawJSON := `{"client_id":"test"}`
+	tests := []struct {
+		name    string
+		in      string
+		want    string
+		wantErr bool
+	}{
+		{name: "base64", in: base64.StdEncoding.EncodeToString([]byte(rawJSON)), want: rawJSON},
+		{name: "json", in: rawJSON, want: rawJSON},
+		{name: "invalid", in: "not-valid-json-or-b64!", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := DecodeInlineJSON(tt.in)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("DecodeInlineJSON() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("DecodeInlineJSON() = %q, want %q", got, tt.want)
 			}
 		})
 	}

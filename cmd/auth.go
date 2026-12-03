@@ -4,12 +4,14 @@
 package cmd
 
 import (
+	"errors"
 	"log/slog"
 	"os"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/auth"
 	"github.com/eat-pray-ai/yutu/pkg/common"
+	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"github.com/spf13/cobra"
 )
 
@@ -48,6 +50,14 @@ func newAuthCmd() *cobra.Command {
 		Use:   "auth",
 		Short: authShort,
 		Long:  authLong,
+		PreRunE: func(c *cobra.Command, _ []string) (errs error) {
+			var err error
+			opts.credential, err = utils.ResolveCredential(c, "credential", "YUTU_CREDENTIAL", opts.credential)
+			errs = errors.Join(errs, err)
+			opts.cacheToken, err = utils.ResolveCredential(c, "cacheToken", "YUTU_CACHE_TOKEN", opts.cacheToken)
+			errs = errors.Join(errs, err)
+			return errs
+		},
 		Run: func(c *cobra.Command, _ []string) {
 			if _, err := auth.NewY2BService(
 				auth.WithContext(c.Context()),

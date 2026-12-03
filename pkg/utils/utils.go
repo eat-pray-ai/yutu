@@ -101,6 +101,22 @@ func OptIfChanged[R any, T any, Opt ~func(*R)](
 	return func(*R) {}
 }
 
+func ResolveFSPath(rootDir, raw string) (absPath, relPath string) {
+	absPath, _ = filepath.Abs(raw)
+	relPath, _ = filepath.Rel(rootDir, absPath)
+	return absPath, strings.ReplaceAll(relPath, `\`, `/`)
+}
+
+func DecodeInlineJSON(raw string) (string, error) {
+	if b, err := base64.StdEncoding.DecodeString(raw); err == nil {
+		return string(b), nil
+	} else if IsJson(raw) {
+		return raw, nil
+	} else {
+		return "", err
+	}
+}
+
 func ResolveCredential(c *cobra.Command, flag, env, value string) (string, error) {
 	if !c.Flags().Changed(flag) {
 		value = cmp.Or(os.Getenv(env), value)
