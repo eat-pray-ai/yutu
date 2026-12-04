@@ -12,5 +12,10 @@ go_library(
         "@org_golang_google_adk_v2//cmd/launcher",
         "@org_golang_google_adk_v2//cmd/launcher/console",
         "@org_golang_google_adk_v2//cmd/launcher/universal",
+        "@org_golang_google_adk_v2//cmd/launcher/web",
+        "@org_golang_google_adk_v2//cmd/launcher/web/a2a",
+        "@org_golang_google_adk_v2//cmd/launcher/web/api",
+        "@org_golang_google_adk_v2//cmd/launcher/web/triggers/eventarc",
+        "@org_golang_google_adk_v2//cmd/launcher/web/triggers/pubsub",
     ],
 )

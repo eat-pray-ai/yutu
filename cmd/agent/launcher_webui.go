@@ -5,13 +5,8 @@
 
 package agent
 
-import (
-	"google.golang.org/adk/v2/cmd/launcher"
-	"google.golang.org/adk/v2/cmd/launcher/full"
-)
+import "google.golang.org/adk/v2/cmd/launcher/web/webui"
 
 func init() {
-	newLauncher = func() launcher.Launcher {
-		return full.NewLauncher()
-	}
+	webSublaunchers = append(webSublaunchers, webui.NewLauncher)
 }

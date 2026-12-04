@@ -17,10 +17,29 @@ import (
 	"google.golang.org/adk/v2/cmd/launcher"
 	"google.golang.org/adk/v2/cmd/launcher/console"
 	"google.golang.org/adk/v2/cmd/launcher/universal"
+	"google.golang.org/adk/v2/cmd/launcher/web"
+	"google.golang.org/adk/v2/cmd/launcher/web/a2a"
+	"google.golang.org/adk/v2/cmd/launcher/web/api"
+	"google.golang.org/adk/v2/cmd/launcher/web/triggers/eventarc"
+	"google.golang.org/adk/v2/cmd/launcher/web/triggers/pubsub"
 )
 
-var newLauncher = func() launcher.Launcher {
-	return universal.NewLauncher(console.NewLauncher())
+var webSublaunchers = []func() web.Sublauncher{
+	a2a.NewLauncher,
+	pubsub.NewLauncher,
+	eventarc.NewLauncher,
+	api.NewLauncher,
+}
+
+func newLauncher() launcher.Launcher {
+	subs := make([]web.Sublauncher, 0, len(webSublaunchers))
+	for _, fn := range webSublaunchers {
+		subs = append(subs, fn())
+	}
+	return universal.NewLauncher(
+		console.NewLauncher(),
+		web.NewLauncher(subs...),
+	)
 }
 
 const (
@@ -38,8 +57,8 @@ const (
   yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
   yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
 
-  # Web mode with sub-launchers (requires -tags webui)
-  yutu agent --args "web api a2a webui" --apiKey "YOUR_KEY"
+  # Web mode with sub-launchers (webui requires -tags webui)
+  yutu agent --args "web api a2a" --apiKey "YOUR_KEY"
 
   # Show available launcher args
   yutu agent --args ""`
