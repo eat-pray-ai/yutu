@@ -57,8 +57,9 @@ func TestNew_ValidationErrors(t *testing.T) {
 
 func TestNew_Providers(t *testing.T) {
 	tests := []struct {
-		name string
-		cfg  Config
+		name    string
+		cfg     Config
+		wantErr error
 	}{
 		{
 			name: "default google provider",
@@ -87,6 +88,12 @@ func TestNew_Providers(t *testing.T) {
 				BaseURL:   "https://example.com/v1",
 				MCPServer: newTestMCPServer(),
 			},
+			wantErr: func() error {
+				if openaiEnabled {
+					return nil
+				}
+				return ErrOpenAINotEnabled
+			}(),
 		},
 		{
 			name: "anthropic provider",
@@ -97,12 +104,28 @@ func TestNew_Providers(t *testing.T) {
 				BaseURL:   "https://example.com",
 				MCPServer: newTestMCPServer(),
 			},
+			wantErr: func() error {
+				if anthropicEnabled {
+					return nil
+				}
+				return ErrAnthropicNotEnabled
+			}(),
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			inst, err := New(t.Context(), tt.cfg)
+			if tt.wantErr != nil {
+				if err == nil {
+					_ = inst.Close()
+					t.Fatalf("New() error = nil, want %v", tt.wantErr)
+				}
+				if !errors.Is(err, tt.wantErr) {
+					t.Errorf("New() error = %v, want %v", err, tt.wantErr)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("New() unexpected error = %v", err)
 			}

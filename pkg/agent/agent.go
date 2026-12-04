@@ -16,9 +16,7 @@ import (
 	"google.golang.org/adk/v2/cmd/launcher"
 	"google.golang.org/adk/v2/memory"
 	"google.golang.org/adk/v2/model"
-	"google.golang.org/adk/v2/model/anthropicmodel"
 	"google.golang.org/adk/v2/model/gemini"
-	"google.golang.org/adk/v2/model/openaimodel"
 	"google.golang.org/adk/v2/runner"
 	"google.golang.org/adk/v2/session"
 	"google.golang.org/adk/v2/tool"
@@ -43,7 +41,19 @@ var (
 	//go:embed skills
 	skillsFS embed.FS
 
-	ErrMissingMCPServer = errors.New("MCP server is required")
+	ErrMissingMCPServer    = errors.New("MCP server is required")
+	ErrOpenAINotEnabled    = errors.New(`openai provider is not enabled; rebuild with "-tags openai"`)
+	ErrAnthropicNotEnabled = errors.New(`anthropic provider is not enabled; rebuild with "-tags anthropic"`)
+
+	openaiEnabled    bool
+	anthropicEnabled bool
+
+	newOpenAIModel = func(_ context.Context, _ Config) (model.LLM, error) {
+		return nil, ErrOpenAINotEnabled
+	}
+	newAnthropicModel = func(_ context.Context, _ Config) (model.LLM, error) {
+		return nil, ErrAnthropicNotEnabled
+	}
 )
 
 type Config struct {
@@ -186,19 +196,9 @@ func newModel(ctx context.Context, cfg Config) (model.LLM, error) {
 		}
 		return gemini.NewModel(ctx, cfg.Model, clientCfg)
 	case "openai":
-		return openaimodel.NewModel(
-			ctx, cfg.Model, &openaimodel.ClientConfig{
-				APIKey:  cfg.APIKey,
-				BaseURL: cfg.BaseURL,
-			},
-		)
+		return newOpenAIModel(ctx, cfg)
 	case "anthropic":
-		return anthropicmodel.NewModel(
-			ctx, cfg.Model, anthropicmodel.ClientConfig{
-				APIKey:  cfg.APIKey,
-				BaseURL: cfg.BaseURL,
-			},
-		)
+		return newAnthropicModel(ctx, cfg)
 	default:
 		return nil, fmt.Errorf(
 			"unsupported provider %q: supported providers are google, openai and anthropic",
