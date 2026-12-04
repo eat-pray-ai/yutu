@@ -148,8 +148,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 ```shell
 ❯ go install github.com/eat-pray-ai/yutu@latest
 
-# 启用 Agent
-❯ go install -tags agent github.com/eat-pray-ai/yutu@latest
+# 启用可选的 OpenAI / Anthropic / Web UI 支持
+❯ go install -tags openai,anthropic,webui github.com/eat-pray-ai/yutu@latest
 ```
 
 </details>
@@ -210,22 +210,29 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 `yutu` 提供了 Agent 模式（Miffy）来自动化 YouTube 工作流程。该 Agent 可以检索、创建、更新和删除 YouTube 内容，内置 YouTube 增长策略和 SEO 专业知识。
 
 > [!NOTE]
-> Agent 模式默认通过 `agent` 构建标签（build tag）隔离，预编译及默认构建仅包含 CLI 和 MCP。如需启用 Agent 支持，请使用 `-tags agent` 安装或构建：
+> 默认构建已包含 Agent 模式（使用 Google Gemini 提供商和控制台启动器）。为了控制二进制文件体积，`openai`、`anthropic` 和 `webui`（ADK 完整 Web 启动器）通过独立的构建标签（build tag）隔离，可按需组合启用：
 >
-> `go install -tags agent github.com/eat-pray-ai/yutu@latest` 或 `go build -tags agent`
+> ```shell
+> ❯ go install -tags openai,anthropic,webui github.com/eat-pray-ai/yutu@latest
+> ❯ go build -tags openai,anthropic,webui
+> ```
 
 ```shell
-# Gemini（兼容）（默认）
+# Gemini 兼容（默认）
 ❯ yutu agent --provider google --model gemini-4-hydrogen --apiKey "YOUR_KEY"
 ❯ yutu agent --provider google --model gemini-4-carbon --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
-# OpenAI（兼容）（OpenAI、DeepSeek、Ollama、vLLM 等）
+
+# OpenAI 兼容（需要 -tags openai）
 ❯ yutu agent --provider openai --model gpt-6-astra --apiKey "YOUR_KEY"
 ❯ yutu agent --provider openai --model deepseek-flash --apiKey "YOUR_KEY" --baseUrl "https://api.deepseek.com"
-# Anthropic（兼容）
+
+# Anthropic 兼容（需要 -tags anthropic）
 ❯ yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
 ❯ yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
-# Web 模式
+
+# Web 模式（需要 -tags webui）
 ❯ yutu agent --args "web api a2a webui" --apiKey "YOUR_KEY"
+
 # 查看可用的启动参数
 ❯ yutu agent --args ""
 ```
@@ -237,8 +244,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 | `-a, --args`        | 启动参数（单个字符串）                        | `console`                                  |
 | `-p, --provider`    | LLM 提供商：`google`、`openai` 或 `anthropic` | `google`                                   |
 | `-m, --model`       | 模型名称                                      | `gemini-4-hydrogen`                        |
-| `--apiKey`         | 模型提供商的 API 密钥                         |                                            |
-| `--baseUrl`        | 模型提供商的 API 端点地址                     |                                            |
+| `--apiKey`          | 模型提供商的 API 密钥                         |                                            |
+| `--baseUrl`         | 模型提供商的 API 端点地址                     |                                            |
 | `-i, --instruction` | 覆盖内置的 Agent 指令                         | [INSTRUCTION.md](pkg/agent/INSTRUCTION.md) |
 
 ## MCP 服务器

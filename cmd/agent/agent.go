@@ -26,15 +26,23 @@ var newLauncher = func() launcher.Launcher {
 const (
 	short   = "Start an Agent to automate YouTube workflows"
 	long    = "Start an Agent to automate YouTube workflows."
-	example = `  # Gemini(compatible) (default)
+	example = `  # Gemini-compatible (default)
   yutu agent --provider google --model gemini-4-hydrogen --apiKey "YOUR_KEY"
   yutu agent --provider google --model gemini-4-carbon --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
-  # OpenAI(compatible) (requires -tags openai)
+
+  # OpenAI-compatible (requires -tags openai)
   yutu agent --provider openai --model gpt-6-astra --apiKey "YOUR_KEY"
   yutu agent --provider openai --model deepseek-flash --apiKey "YOUR_KEY" --baseUrl "https://api.deepseek.com"
-  # Anthropic(compatible) (requires -tags anthropic)
+
+  # Anthropic-compatible (requires -tags anthropic)
   yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
-  yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"`
+  yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
+
+  # Web mode with sub-launchers (requires -tags webui)
+  yutu agent --args "web api a2a webui" --apiKey "YOUR_KEY"
+
+  # Show available launcher args
+  yutu agent --args ""`
 	argsUsage        = "Launcher arguments as a single string"
 	providerUsage    = "LLM provider: google, openai or anthropic"
 	modelUsage       = "Model name"
