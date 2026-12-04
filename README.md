@@ -204,7 +204,7 @@ Verify the integrity and provenance of `yutu` using its associated cryptographic
 `yutu` provides an Agent mode (Miffy) to automate YouTube workflows. The Agent can retrieve, create, update, and delete YouTube content, with built-in YouTube growth strategy and SEO expertise.
 
 > [!NOTE]
-> Default builds include Agent mode with the Google Gemini provider and console launcher. To keep binary size small, `openai`, `anthropic`, and `webui` (ADK full web launcher) are gated behind individual build tags and can be combined as needed:
+> Default builds include Gemini with console and web modes. `openai`, `anthropic`, and `webui` are gated behind optional build tags:
 >
 > ```shell
 > ❯ go install -tags openai,anthropic,webui github.com/eat-pray-ai/yutu@latest
@@ -224,8 +224,8 @@ Verify the integrity and provenance of `yutu` using its associated cryptographic
 ❯ yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
 ❯ yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
 
-# Web mode with sub-launchers (requires -tags webui)
-❯ yutu agent --args "web api a2a webui" --apiKey "YOUR_KEY"
+# Web mode with sub-launchers (webui requires -tags webui)
+❯ yutu agent --args "web api a2a" --apiKey "YOUR_KEY"
 
 # Show available launcher args
 ❯ yutu agent --args ""

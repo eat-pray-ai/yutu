@@ -210,7 +210,7 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 `yutu` 提供了 Agent 模式（Miffy）来自动化 YouTube 工作流程。该 Agent 可以检索、创建、更新和删除 YouTube 内容，内置 YouTube 增长策略和 SEO 专业知识。
 
 > [!NOTE]
-> 默认构建已包含 Agent 模式（使用 Google Gemini 提供商和控制台启动器）。为了控制二进制文件体积，`openai`、`anthropic` 和 `webui`（ADK 完整 Web 启动器）通过独立的构建标签（build tag）隔离，可按需组合启用：
+> 默认构建包含 Gemini 及 console/web 模式。`openai`、`anthropic` 和 `webui` 通过可选构建标签按需启用：
 >
 > ```shell
 > ❯ go install -tags openai,anthropic,webui github.com/eat-pray-ai/yutu@latest
@@ -230,8 +230,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 ❯ yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
 ❯ yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
 
-# Web 模式（需要 -tags webui）
-❯ yutu agent --args "web api a2a webui" --apiKey "YOUR_KEY"
+# Web 模式（webui 需要 -tags webui）
+❯ yutu agent --args "web api a2a" --apiKey "YOUR_KEY"
 
 # 查看可用的启动参数
 ❯ yutu agent --args ""
