@@ -9,6 +9,8 @@ go_library(
         "//cmd",
         "//pkg/agent",
         "@com_github_spf13_cobra//:cobra",
-        "@org_golang_google_adk_v2//cmd/launcher/full",
+        "@org_golang_google_adk_v2//cmd/launcher",
+        "@org_golang_google_adk_v2//cmd/launcher/console",
+        "@org_golang_google_adk_v2//cmd/launcher/universal",
     ],
 )

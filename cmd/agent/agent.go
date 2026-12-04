@@ -14,8 +14,14 @@ import (
 	"github.com/eat-pray-ai/yutu/cmd"
 	pkgagent "github.com/eat-pray-ai/yutu/pkg/agent"
 	"github.com/spf13/cobra"
-	"google.golang.org/adk/v2/cmd/launcher/full"
+	"google.golang.org/adk/v2/cmd/launcher"
+	"google.golang.org/adk/v2/cmd/launcher/console"
+	"google.golang.org/adk/v2/cmd/launcher/universal"
 )
+
+var newLauncher = func() launcher.Launcher {
+	return universal.NewLauncher(console.NewLauncher())
+}
 
 const (
 	short   = "Start an Agent to automate YouTube workflows"
@@ -23,10 +29,10 @@ const (
 	example = `  # Gemini(compatible) (default)
   yutu agent --provider google --model gemini-4-hydrogen --apiKey "YOUR_KEY"
   yutu agent --provider google --model gemini-4-carbon --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"
-  # OpenAI(compatible) (OpenAI, DeepSeek, Ollama, vLLM, etc.)
+  # OpenAI(compatible) (requires -tags openai)
   yutu agent --provider openai --model gpt-6-astra --apiKey "YOUR_KEY"
   yutu agent --provider openai --model deepseek-flash --apiKey "YOUR_KEY" --baseUrl "https://api.deepseek.com"
-  # Anthropic(compatible)
+  # Anthropic(compatible) (requires -tags anthropic)
   yutu agent --provider anthropic --model claude-fable-5-2 --apiKey "YOUR_KEY"
   yutu agent --provider anthropic --model claude-opus-5-5 --apiKey "YOUR_KEY" --baseUrl "https://custom.endpoint.com"`
 	argsUsage        = "Launcher arguments as a single string"
@@ -83,7 +89,7 @@ func (o *agentOpts) launch(ctx context.Context, writer io.Writer, args []string)
 	}
 	defer func() { _ = instance.Close() }()
 
-	l := full.NewLauncher()
+	l := newLauncher()
 	if err := l.Execute(ctx, instance.LauncherConfig(), args); err != nil {
 		slog.ErrorContext(ctx, errLaunchAgent, "error", err)
 		_, _ = fmt.Fprintln(writer, l.CommandLineSyntax())
@@ -102,7 +108,7 @@ func newAgentCmd() *cobra.Command {
 		Run: func(c *cobra.Command, _ []string) {
 			if opts.launcherArgs == "" {
 				_, _ = fmt.Fprintln(
-					c.OutOrStdout(), full.NewLauncher().CommandLineSyntax(),
+					c.OutOrStdout(), newLauncher().CommandLineSyntax(),
 				)
 				return
 			}
