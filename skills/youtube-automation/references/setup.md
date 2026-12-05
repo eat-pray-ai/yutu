@@ -38,7 +38,7 @@ npm i -g @eat-pray-ai/yutu
 brew install yutu
 
 # Linux / macOS (shell script)
-curl -sSfL https://raw.githubusercontent.com/eat-pray-ai/yutu/main/scripts/install.sh | bash
+curl -sSfL https://yutu.ifor.dev/install.sh | bash
 
 # Windows
 winget install yutu

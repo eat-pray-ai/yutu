@@ -99,7 +99,7 @@ By default, `yutu` will read `client_secret.json` and `youtube.token.json` from 
 If you're using an AI Agent, copy and paste the following prompt to finish the installation:
 
 ```plaintext
-Install and configure yutu by following https://raw.githubusercontent.com/eat-pray-ai/yutu/main/internal/tools/skillgen/setup.md
+Install and configure yutu by following https://yutu.ifor.dev/setup.md
 ```
 
 You can download `yutu` from [releases page](https://github.com/eat-pray-ai/yutu/releases/latest) directly, or use the following methods as you prefer.
@@ -152,7 +152,7 @@ There are two actions available for yutu, one is for general purpose and the oth
 <summary>Linux</summary>
 
 ```shell
-❯ curl -sSfL https://raw.githubusercontent.com/eat-pray-ai/yutu/main/scripts/install.sh | bash
+❯ curl -sSfL https://yutu.ifor.dev/install.sh | bash
 ```
 
 </details>
@@ -166,7 +166,7 @@ Install `yutu` using [Homebrew🍺](https://brew.sh/)(recommended), or run the s
 ❯ brew install yutu
 
 # or
-❯ curl -sSfL https://raw.githubusercontent.com/eat-pray-ai/yutu/main/scripts/install.sh | bash
+❯ curl -sSfL https://yutu.ifor.dev/install.sh | bash
 ```
 
 </details>

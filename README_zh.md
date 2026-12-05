@@ -105,7 +105,7 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 如果您正在使用 AI Agent，可以复制以下提示词来完成安装：
 
 ```plaintext
-Install and configure yutu by following https://raw.githubusercontent.com/eat-pray-ai/yutu/main/internal/tools/skillgen/setup.md
+Install and configure yutu by following https://yutu.ifor.dev/setup.md
 ```
 
 您可以直接从[发布页面](https://github.com/eat-pray-ai/yutu/releases/latest)下载 `yutu`，或使用以下您喜欢的方法。
@@ -158,7 +158,7 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 <summary>Linux</summary>
 
 ```shell
-❯ curl -sSfL https://raw.githubusercontent.com/eat-pray-ai/yutu/main/scripts/install.sh | bash
+❯ curl -sSfL https://yutu.ifor.dev/install.sh | bash
 ```
 
 </details>
@@ -172,7 +172,7 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 ❯ brew install yutu
 
 # 或
-❯ curl -sSfL https://raw.githubusercontent.com/eat-pray-ai/yutu/main/scripts/install.sh | bash
+❯ curl -sSfL https://yutu.ifor.dev/install.sh | bash
 ```
 
 </details>
