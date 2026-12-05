@@ -53,17 +53,8 @@
         line-height: 1.5;
         -webkit-font-smoothing: antialiased;
         background:
-          radial-gradient(
-            circle at 12% 18%,
-            rgba(176, 227, 230, 0.3) 0,
-            transparent 30%
-          ),
-          radial-gradient(
-            circle at 88% 12%,
-            rgba(255, 102, 102, 0.12) 0,
-            transparent 26%
-          ),
-          var(--bg);
+          radial-gradient(circle at 12% 18%, rgba(176, 227, 230, 0.3) 0, transparent 30%),
+          radial-gradient(circle at 88% 12%, rgba(255, 102, 102, 0.12) 0, transparent 26%), var(--bg);
       }
 
       main {
@@ -380,12 +371,7 @@
                         stroke="none"
                         transform="rotate(75,116.02,61.1)"
                         pointer-events="all"
-                        style="
-                          fill: light-dark(
-                            rgb(255, 102, 102),
-                            rgb(224, 93, 93)
-                          );
-                        "
+                        style="fill: light-dark(rgb(255, 102, 102), rgb(224, 93, 93))"
                       />
                     </g>
                   </g>
@@ -407,12 +393,7 @@
                         stroke="none"
                         transform="rotate(105,154.52,56.86)"
                         pointer-events="all"
-                        style="
-                          fill: light-dark(
-                            rgb(255, 102, 102),
-                            rgb(224, 93, 93)
-                          );
-                        "
+                        style="fill: light-dark(rgb(255, 102, 102), rgb(224, 93, 93))"
                       />
                     </g>
                   </g>
@@ -432,12 +413,7 @@
                         fill="#ff6666"
                         stroke="none"
                         pointer-events="all"
-                        style="
-                          fill: light-dark(
-                            rgb(255, 102, 102),
-                            rgb(224, 93, 93)
-                          );
-                        "
+                        style="fill: light-dark(rgb(255, 102, 102), rgb(224, 93, 93))"
                       />
                     </g>
                   </g>
@@ -445,13 +421,7 @@
                     <g
                       transform="translate(0.5,0.5)"
                       style="
-                        filter: drop-shadow(
-                          light-dark(
-                              rgba(0, 0, 0, 0.25),
-                              rgba(237, 237, 237, 0.25)
-                            )
-                            2px 3px 2px
-                        );
+                        filter: drop-shadow(light-dark(rgba(0, 0, 0, 0.25), rgba(237, 237, 237, 0.25)) 2px 3px 2px);
                       "
                     >
                       <path
@@ -467,9 +437,7 @@
                         stroke="none"
                         transform="rotate(5,141,158.9)"
                         pointer-events="all"
-                        style="
-                          fill: light-dark(rgb(255, 181, 112), rgb(126, 63, 3));
-                        "
+                        style="fill: light-dark(rgb(255, 181, 112), rgb(126, 63, 3))"
                       />
                     </g>
                   </g>
@@ -493,38 +461,34 @@
       </div>
       <h1>You're authorized</h1>
       <p class="lead">
-        yutu now has access to your YouTube account.<br />You can close this tab
-        and return to your terminal.
+        yutu now has access to your YouTube account.
+        <br />
+        You can close this tab and return to your terminal.
       </p>
 
       <section class="next">
         <h2>What's next</h2>
         <div class="label"><b>Give your AI Agent the yutu skill</b></div>
         <div class="cmd">
-          <span class="p">$</span
-          ><code>npx skills add eat-pray-ai/yutu --skill youtube-automation</code>
+          <span class="p">$</span>
+          <code>npx skills add eat-pray-ai/yutu --skill youtube-automation</code>
           <button type="button">copy</button>
         </div>
         <div class="label"><b>Or let an Agent set everything up</b></div>
         <div class="cmd">
-          <span class="p">›</span
-          ><code
-            >Install and configure yutu by following
-            https://raw.githubusercontent.com/eat-pray-ai/yutu/main/internal/tools/skillgen/setup.md</code
-          >
+          <span class="p">›</span>
+          <code>Install and configure yutu by following https://yutu.ifor.dev/setup.md</code>
           <button type="button">copy</button>
         </div>
       </section>
 
       <div class="cta">
-        <p><b>Enjoying yutu?</b>A star or a small donation keeps it going.</p>
+        <p>
+          <b>Enjoying yutu?</b>
+          A star or a small donation keeps it going.
+        </p>
         <div class="actions">
-          <a
-            class="star"
-            href="https://github.com/eat-pray-ai/yutu"
-            target="_blank"
-            rel="noopener"
-          >
+          <a class="star" href="https://github.com/eat-pray-ai/yutu" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16">
               <path
                 d="M8 .25a.75.75 0 0 1 .67.42l1.88 3.8 4.2.61a.75.75 0 0 1 .42 1.28l-3.04 2.96.72 4.18a.75.75 0 0 1-1.09.79L8 12.3l-3.76 1.98a.75.75 0 0 1-1.09-.79l.72-4.18L.83 6.36a.75.75 0 0 1 .42-1.28l4.2-.61L7.33.67A.75.75 0 0 1 8 .25z"
@@ -532,12 +496,7 @@
             </svg>
             Star
           </a>
-          <a
-            class="donate"
-            href="https://yutu.ifor.dev/#donate"
-            target="_blank"
-            rel="noopener"
-          >
+          <a class="donate" href="https://yutu.ifor.dev/#donate" target="_blank" rel="noopener">
             <svg viewBox="0 0 16 16">
               <path
                 d="M8 14s-5.5-3.4-5.5-7.2C2.5 4.6 4 3.2 5.7 3.2c1 0 1.8.5 2.3 1.3.5-.8 1.3-1.3 2.3-1.3 1.7 0 3.2 1.4 3.2 3.6C13.5 10.6 8 14 8 14z"
@@ -549,33 +508,24 @@
       </div>
 
       <footer>
-        <span
-          >© 2026
-          <a
-            href="https://github.com/eat-pray-ai"
-            target="_blank"
-            rel="noopener"
-            >eat-pray-ai</a
-          >
-          contributors.</span
-        >
-        <span class="footer-license"
-          ><a
-            href="https://github.com/eat-pray-ai/yutu/blob/main/LICENSE"
-            target="_blank"
-            rel="noopener"
-            >Apache License 2.0</a
-          >.</span
-        >
+        <span>
+          © 2026
+          <a href="https://github.com/eat-pray-ai" target="_blank" rel="noopener">eat-pray-ai</a>
+          contributors
+        </span>
+        <span aria-hidden="true">·</span>
+        <span class="footer-license">
+          <a href="https://github.com/eat-pray-ai/yutu/blob/main/LICENSE" target="_blank" rel="noopener">
+            Apache License 2.0
+          </a>
+        </span>
       </footer>
     </main>
     <script>
       document.querySelectorAll(".cmd button").forEach((b) => {
         b.addEventListener("click", async () => {
           try {
-            await navigator.clipboard.writeText(
-              b.parentNode.querySelector("code").textContent,
-            );
+            await navigator.clipboard.writeText(b.parentNode.querySelector("code").textContent);
           } catch (e) {
             return; // clipboard unavailable (insecure context) or denied
           }
