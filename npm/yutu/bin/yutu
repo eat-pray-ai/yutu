@@ -2,8 +2,7 @@
 
 "use strict";
 
-const {execFileSync} = require("child_process");
-const os = require("os");
+const {spawn} = require("node:child_process");
 
 const PLATFORMS = {
   "darwin arm64": "@eat-pray-ai/yutu-darwin-arm64",
@@ -14,12 +13,21 @@ const PLATFORMS = {
   "win32 x64": "@eat-pray-ai/yutu-win32-x64",
 };
 
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
 function getBinaryPath() {
-  const platformKey = `${process.platform} ${os.arch()}`;
+  if (process.env.YUTU_BINARY_PATH) {
+    return process.env.YUTU_BINARY_PATH;
+  }
+
+  const platformKey = `${process.platform} ${process.arch}`;
   const pkg = PLATFORMS[platformKey];
 
   if (!pkg) {
-    throw new Error(
+    fail(
       `Unsupported platform: ${platformKey}. ` +
       `yutu supports: ${Object.keys(PLATFORMS).join(", ")}`
     );
@@ -29,23 +37,23 @@ function getBinaryPath() {
 
   try {
     return require.resolve(`${pkg}/bin/${binaryName}`);
-  } catch (e) {
+  } catch {
     for (const [key, otherPkg] of Object.entries(PLATFORMS)) {
       if (otherPkg === pkg) continue;
       const otherBin = key.startsWith("win32") ? "yutu.exe" : "yutu";
       try {
         require.resolve(`${otherPkg}/bin/${otherBin}`);
-      } catch (_) {
+      } catch {
         continue;
       }
-      throw new Error(
+      fail(
         `You installed yutu for ${key} but this platform is ${platformKey}.\n` +
         `This can happen when copying node_modules between platforms.\n` +
         `Run "npm install" on this platform to fix.`
       );
     }
 
-    throw new Error(
+    fail(
       `The package "${pkg}" could not be found, and is needed by yutu.\n\n` +
       `If you installed with npm, make sure you don't use the "--no-optional"\n` +
       `or "--omit=optional" flags. The "optionalDependencies" feature is used\n` +
@@ -55,15 +63,35 @@ function getBinaryPath() {
 }
 
 const binPath = getBinaryPath();
+const child = spawn(binPath, process.argv.slice(2), {stdio: "inherit"});
 
-try {
-  execFileSync(binPath, process.argv.slice(2), {
-    stdio: "inherit",
-    env: process.env,
-  });
-} catch (e) {
-  if (e.status !== null) {
-    process.exit(e.status);
-  }
-  throw e;
+const handlers = new Map();
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  const handler = () => {
+    if (sig !== "SIGINT" || !process.stdin.isTTY) {
+      child.kill(sig);
+    }
+  };
+  handlers.set(sig, handler);
+  process.on(sig, handler);
 }
+
+function cleanup() {
+  for (const [sig, handler] of handlers) {
+    process.off(sig, handler);
+  }
+}
+
+child.on("error", (err) => {
+  cleanup();
+  fail(`Failed to launch yutu (${binPath}): ${err.message}`);
+});
+
+child.on("exit", (code, signal) => {
+  cleanup();
+  if (signal) {
+    process.kill(process.pid, signal);
+    return;
+  }
+  process.exit(code ?? 1);
+});

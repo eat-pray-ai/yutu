@@ -18,6 +18,9 @@
   "bin": {
     "yutu": "bin/yutu"
   },
+  "files": [
+    "bin"
+  ],
   "keywords": [
     "cli",
     "youtube",
@@ -29,7 +32,14 @@
     "oauth2"
   ],
   "engines": {
-    "node": "24"
+    "node": ">=18"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26",
+      "onFail": "warn"
+    }
   },
   "optionalDependencies": {
     "@eat-pray-ai/yutu-darwin-arm64": "0.0.0",
