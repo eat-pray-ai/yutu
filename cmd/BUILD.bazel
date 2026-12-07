@@ -1,4 +1,4 @@
-load("@rules_go//go:def.bzl", "go_library")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "cmd",
@@ -24,8 +24,19 @@ go_library(
         "//pkg/common",
         "//pkg/utils",
         "@com_github_eat_pray_ai_cobra_mcp//:cobra-mcp",
+        "@com_github_modelcontextprotocol_go_sdk//auth",
         "@com_github_modelcontextprotocol_go_sdk//mcp",
         "@com_github_savioxavier_termlink//:termlink",
         "@com_github_spf13_cobra//:cobra",
+    ],
+)
+
+go_test(
+    name = "cmd_test",
+    srcs = ["mcp_test.go"],
+    embed = [":cmd"],
+    deps = [
+        "//pkg/auth",
+        "@com_github_modelcontextprotocol_go_sdk//mcp",
     ],
 )

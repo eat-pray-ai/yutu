@@ -16,6 +16,7 @@ import (
 	cobramcp "github.com/eat-pray-ai/cobra-mcp"
 	"github.com/eat-pray-ai/yutu/pkg/auth"
 	"github.com/eat-pray-ai/yutu/pkg/utils"
+	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 )
@@ -42,11 +43,25 @@ const (
 var agentNames = []string{"claude", "opencode", "pi", "codex", "agy"}
 
 var mcpConfig = &cobramcp.Config{
-	Name:         "yutu",
-	Version:      Version,
-	ListCacheTTL: 7_200_000,
+	Implementation: &mcp.Implementation{
+		Name:        "yutu",
+		Title:       "Yutu",
+		Description: short,
+		Version:     Version,
+		WebsiteURL:  "https://yutu.ifor.dev",
+		Icons: []mcp.Icon{
+			{
+				Source:   "https://raw.githubusercontent.com/eat-pray-ai/yutu/main/assets/yutu-ico.svg",
+				MIMEType: "image/svg+xml",
+				Sizes:    []string{"any"},
+			},
+		},
+	},
 	ServerOptions: &mcp.ServerOptions{
 		Instructions: "Automate YouTube operations",
+		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
+			c.TTLMs = cmp.Or(c.TTLMs, 7_200_000)
+		},
 	},
 	HTTPOptions: &mcp.StreamableHTTPOptions{
 		Stateless:                    true,
@@ -77,8 +92,10 @@ func init() {
 		mode, _ := c.Flags().GetString("mode")
 		if mode == "http" {
 			mcpConfig.Auth = &cobramcp.AuthConfig{
-				TokenVerifier:        auth.GoogleTokenVerifier,
-				Scopes:               auth.Scopes,
+				TokenVerifier: auth.GoogleTokenVerifier,
+				BearerOptions: &sdkauth.RequireBearerTokenOptions{
+					Scopes: auth.Scopes,
+				},
 				AuthorizationServers: []string{"https://accounts.google.com"},
 			}
 		}

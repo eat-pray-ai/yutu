@@ -3,6 +3,7 @@
   "title": "youtube-automation",
   "name": "io.github.eat-pray-ai/yutu",
   "description": "CLI, MCP server, and AI Agent to automate YouTube workflows",
+  "websiteUrl": "https://yutu.ifor.dev",
   "icons": [
     {
       "mimeType": "image/svg+xml",
