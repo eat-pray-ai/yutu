@@ -19,7 +19,7 @@ const (
 	authShort      = "Authenticate with YouTube APIs"
 	authLong       = "Authenticate with YouTube APIs to access and manage YouTube resources."
 	credUsage      = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
-	cacheUsage     = "Path to token cache file, or Base64 encoded string, or JSON string (env: YUTU_CACHE_TOKEN)"
+	cacheUsage     = "Path to token cache file, Base64, JSON, or access token (env: YUTU_CACHE_TOKEN)"
 	noBrowserUsage = "Do not open browser automatically"
 )
 
@@ -35,10 +35,10 @@ type authOpts struct {
 
 func (o *authOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringVarP(
-		&o.credential, "credential", "c", "client_secret.json", credUsage,
+		&o.credential, "credential", "c", auth.DefaultCredentialFile, credUsage,
 	)
 	c.Flags().StringVarP(
-		&o.cacheToken, "cacheToken", "t", "youtube.token.json", cacheUsage,
+		&o.cacheToken, "cacheToken", "t", auth.DefaultTokenFile, cacheUsage,
 	)
 	c.Flags().BoolVarP(&o.noBrowser, "noBrowser", "B", false, noBrowserUsage)
 }

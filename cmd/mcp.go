@@ -37,7 +37,7 @@ const (
   yutu mcp setup -a agy -c client_secret.json -t youtube.token.json`
 	agentsUsage     = "Comma-separated AI Agents: claude,opencode,pi,codex,agy"
 	credentialUsage = "Path/Base64/JSON of OAuth client secret"
-	cacheTokenUsage = "Path/Base64/JSON of cached OAuth token"
+	cacheTokenUsage = "Path/Base64/JSON/access token of OAuth token"
 )
 
 var agentNames = []string{"claude", "opencode", "pi", "codex", "agy"}
@@ -114,8 +114,8 @@ type setupOpts struct {
 
 func (o *setupOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&o.agents, "agents", "a", nil, agentsUsage)
-	c.Flags().StringVarP(&o.credential, "credential", "c", "client_secret.json", credentialUsage)
-	c.Flags().StringVarP(&o.cacheToken, "cacheToken", "t", "youtube.token.json", cacheTokenUsage)
+	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, credentialUsage)
+	c.Flags().StringVarP(&o.cacheToken, "cacheToken", "t", auth.DefaultTokenFile, cacheTokenUsage)
 	_ = c.MarkFlagRequired("agents")
 }
 
