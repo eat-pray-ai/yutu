@@ -1,6 +1,6 @@
 # How to Test
 
-This guide outlines the testing strategy for `yutu`. We combine high-level strategic goals with specific patterns to ensure code reliability and maintainability.
+This guide outlines the testing strategy for `yutu`. We combine high-level strategic goals, repository-wide Go testing conventions (`pkg/`, `cmd/`, `internal/`), and specific patterns for YouTube resource packages under `pkg/<resource>`.
 
 ## 0. High-Level Strategy
 
@@ -9,10 +9,10 @@ Our testing philosophy focuses on **confidence** and **maintainability**. Tests 
 
 ### 0.2. Test-Driven Development (TDD)
 We encourage a TDD approach, especially when adding new resources:
-1.  **Define the Interface**: Write the `TestNew<Resource>` test first. This forces you to design the API surface (Options pattern) before implementation.
-2.  **Define Behavior**: Write the test for a specific method (e.g., `Get` or `Insert`) using the shared `common.NewTestService` helper to mock the expected YouTube API interaction.
-3.  **Implement**: Write the code to make the tests pass.
-4.  **Refactor**: Clean up the code while keeping tests green.
+1. **Define the Interface**: Write the `TestNew<Resource>` test first. This forces you to design the API surface (Options pattern) before implementation.
+2. **Define Behavior**: Write the test for a specific method (e.g., `Get` or `Insert`) using the shared `common.NewTestService` helper to mock the expected YouTube API interaction.
+3. **Implement**: Write the code to make the tests pass.
+4. **Refactor**: Clean up the code while keeping tests green.
 
 ### 0.3. Coverage Targets
 - **Target**: We aim for **>80%** code coverage for domain logic in `pkg/`.
@@ -22,25 +22,89 @@ We encourage a TDD approach, especially when adding new resources:
 ### 0.4. Continuous Integration
 Tests are run automatically on every Pull Request via GitHub Actions.
 - **Fast Feedback**: Unit tests (`go test ./...`) should be fast.
-- **Hermeticity**: Tests should not depend on external internet access. Use the shared `pkg/common` HTTP test helpers for YouTube API calls, and local `httptest` servers for non-YouTube HTTP endpoints such as OAuth token exchanges.
+- **Hermeticity**: Tests must not depend on external internet access or host credentials/files. Use the shared `pkg/common` HTTP test helpers for YouTube API calls, and local `httptest` servers for non-YouTube HTTP endpoints such as OAuth token exchanges.
 
 ---
 
-## 1. Test Location & Naming
+## 1. General Testing Guidelines (All Packages)
 
-- **Location**: Tests must be co-located with the code in `pkg/<resource>/<resource>_test.go`.
-- **Naming**: Use `Test<Resource>_<Method>` (e.g., `TestChannel_Get`, `TestPlaylist_Insert`).
-- **Constructor**: `TestNew<Resource>` tests the option pattern implementation.
+These conventions apply across the entire codebase (`pkg/`, `cmd/`, and `internal/`).
 
-## 2. Testing Constructors (`New<Resource>`)
+### 1.1. Location & Naming
+- **Co-location**: Place `*_test.go` files next to the code they test (e.g., `pkg/<resource>/<resource>_test.go`, `cmd/<resource>/<subcommand>_test.go`, `internal/tools/<tool>/*_test.go`).
+- **Naming**:
+  - Functions: `Test<Func>` (e.g., `TestPrintJSON`, `TestOpenFile`).
+  - Constructors: `TestNew<Type>` (e.g., `TestNewChannel`, `TestNewY2BService`).
+  - Methods: `Test<Type>_<Method>` (e.g., `TestChannel_Get`, `TestUpdateOpts_Build`, `TestSvc_GetTokenFromWeb`).
+  - Focused regression or specialized tests: `Test<Type>_<Method>_<Behavior>` (e.g., `TestVideo_Get_Pagination`, `TestSubscription_Delete_DoesNotReturnEarly`).
 
-We use the Functional Options pattern. Tests must ensure that all options are applied correctly and edge cases are handled.
+### 1.2. Table-Driven Tests & Subtests
+Prefer table-driven tests with `t.Run` whenever testing multiple inputs, modes, or error paths for the same function or method:
+- Group related happy-path and error cases into one `Test<Func>` or `Test<Type>_<Method>` instead of splitting them into many standalone `TestFoo_CaseA`, `TestFoo_CaseB`, `TestFoo_Error` functions.
+- Always include a descriptive `name` field and wrap each case in `t.Run(tt.name, func(t *testing.T) { ... })` so individual cases can be filtered with `-run`.
+- When scenarios need distinct setup (for example, different concurrency or server lifecycles), group them as named `t.Run(...)` subtests under one parent test function.
+
+```go
+func TestParseGoWorkVersion(t *testing.T) {
+    tests := []struct {
+        name    string
+        content string
+        want    string
+        wantErr bool
+    }{
+        {
+            name:    "valid go.work",
+            content: "go 1.27.4\n\nuse .\n",
+            want:    "1.27.4",
+        },
+        {
+            name:    "missing go directive",
+            content: "use .\n",
+            wantErr: true,
+        },
+    }
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            got, err := parseGoWorkVersion(tt.content)
+            if (err != nil) != tt.wantErr {
+                t.Fatalf("parseGoWorkVersion() error = %v, wantErr %v", err, tt.wantErr)
+            }
+            if got != tt.want {
+                t.Errorf("parseGoWorkVersion() = %q, want %q", got, tt.want)
+            }
+        })
+    }
+}
+```
+
+### 1.3. Isolation, Cleanup & Hermeticity
+- **Context**: Use `t.Context()` instead of `context.Background()` or `context.TODO()`.
+- **Temp files & working dir**: Use `t.TempDir()` and `t.Chdir(...)`. Avoid creating temporary test files directly in the repository directory; when code reads through `pkg.Root`, open `t.TempDir()` with `os.OpenRoot` and restore `pkg.Root` in `t.Cleanup`.
+- **Environment variables**: Use `t.Setenv(key, val)`. When a test needs a variable to be completely unset for `os.LookupEnv`, register restoration first with `t.Setenv(key, "")` and then call `_ = os.Unsetenv(key)`.
+- **Global state & resources**: Use `t.Cleanup(...)` rather than `defer` when restoring package-level globals (such as `pkg.Root`, `pkg.RootDir`, `utils.IsInteractive`, `common.DefaultServiceProvider`, or Cobra flags) and closing shared handles.
+- **Helpers**: Extract repeated setup boilerplate into small local helpers marked with `t.Helper()`.
+
+### 1.4. Modern Go Idioms in Tests
+- **Pointer literals**: Use `new(value)` (e.g., `WithMine(new(true))`, `WithDescription(new("text"))`) instead of temporary variables or inline closures.
+- **Assertions**: Prefer `errors.Is` / `errors.AsType` for error checks and `slices.Equal` for slice comparisons.
+- **Local HTTP servers**: Use `common.NewTestService(t, handler)` for YouTube API tests. For non-YouTube HTTP endpoints (such as OAuth token exchanges or token verifiers in `pkg/auth`), prefer `httptest.NewTestServer(t, handler)` (with `ts.Start()`) so server cleanup is tied to `t`.
+
+### 1.5. Testing CLI Commands (`cmd/`) and Internal Tools (`internal/`)
+- **CLI flag & option wiring (`cmd/`)**: Bind flags onto a fresh `&cobra.Command{}`, call `ParseFlags(...)`, and verify the struct returned by `opts.build(c.Flags())`. Specifically verify that omitted optional flags remain `nil` (via `utils.OptIfChanged`) so partial updates do not clobber existing values.
+- **Internal tools (`internal/`)**: Run against `t.TempDir()` (or an isolated temporary git repository) with in-memory `stdin`/`stdout`/`stderr` buffers rather than touching the real workspace.
+
+---
+
+## 2. Testing Resource Constructors (`New<Resource>`)
+
+Resource packages under `pkg/<resource>` use the Functional Options pattern. Constructor tests must ensure that all options are applied correctly and edge cases are handled.
 
 **Required Test Cases:**
 - `with all options`: Verify every field is set correctly.
 - `with no options`: Verify defaults.
-- `with nil/false boolean options`: Ensure nil pointers and false values are handled distinctively.
-- `with zero/negative max results`: Verify boundary logic (e.g., `0` -> `math.MaxInt64`, `<0` -> `1`).
+- `with nil/false boolean options`: Ensure nil pointers and false values are handled distinctively (when the resource has `*bool` options).
+- `with zero/negative max results`: Verify boundary logic (`0` -> `math.MaxInt64`, `<0` -> `1`) when the resource supports `WithMaxResults`.
 - `with empty string values`: Ensure empty strings don't crash or set incorrect defaults if not intended.
 
 **Example Structure:**
@@ -56,18 +120,25 @@ func TestNewChannel(t *testing.T) {
     }{
         {
             name: "with all options",
-            args: args{opts: []Option{WithTitle("Test"), ...}},
-            want: &Channel{Title: "Test", ...},
+            args: args{opts: []Option{WithTitle("Test"), WithMine(new(true)), ...}},
+            want: &Channel{Title: "Test", Mine: new(true), ...},
         },
         // ... other cases
     }
-    // Run loop using reflect.DeepEqual
+
+    for _, tt := range tests {
+        t.Run(tt.name, func(t *testing.T) {
+            if got := NewChannel(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
+                t.Errorf("%s\nNewChannel() = %v\nwant %v", tt.name, got, tt.want)
+            }
+        })
+    }
 }
 ```
 
-## 3. Testing Methods (`Get`, `List`, `Insert`, `Update`, `Delete`)
+## 3. Testing Resource Methods (`Get`, `List`, `Insert`, `Update`, `Delete`)
 
-We **do not** use a mocking library for the YouTube service. Instead, resource package tests should use `common.NewTestService`, which wraps `httptest.NewServer` and returns a real `*youtube.Service` pointed at the local test server. This allows us to verify exact HTTP requests (method, query params, body) while keeping tests hermetic.
+We **do not** use a mocking library for the YouTube service. Instead, resource package tests should use `common.NewTestService`, which wraps `httptest.NewTestServer` and returns a real `*youtube.Service` pointed at the local test server. This allows us to verify exact HTTP requests (method, query params, body) while keeping tests hermetic.
 
 ### 3.1. Mocking the API
 
@@ -103,7 +174,7 @@ resource := NewVideo(
 got, err := resource.Get()
 ```
 
-Prefer `common.NewTestService` over directly calling `httptest.NewServer` for YouTube API tests. Direct `httptest.NewServer` is still appropriate for other HTTP services, such as OAuth token endpoint tests in `pkg/auth`.
+Prefer `common.NewTestService` over directly calling `httptest.NewServer` or `httptest.NewTestServer` for YouTube API tests.
 
 ### 3.3. Pagination
 
@@ -197,9 +268,9 @@ tests := []struct {
     name   string
     output string // "json", "yaml", "table"
 }{
-    { "list json", "json" },
-    { "list yaml", "yaml" },
-    { "list table", "table" },
+    {"list json", "json"},
+    {"list yaml", "yaml"},
+    {"list table", "table"},
 }
 ```
 
@@ -233,14 +304,16 @@ func (errWriter) Write([]byte) (int, error) {
 For timeout or cancellation code, prefer `testing/synctest` when possible. It keeps tests fast and deterministic without real sleeps.
 
 ```go
-func TestWaitForCode_Timeout(t *testing.T) {
-    synctest.Test(t, func(t *testing.T) {
-        s := NewY2BService(WithCallbackTimeout(2 * time.Minute)).(*svc)
+func TestSvc_WaitForCode(t *testing.T) {
+    t.Run("timeout", func(t *testing.T) {
+        synctest.Test(t, func(t *testing.T) {
+            s := NewY2BService(WithCallbackTimeout(2 * time.Minute)).(*svc)
 
-        _, err := s.waitForCode(make(chan string))
-        if err == nil || !strings.Contains(err.Error(), "authorization timed out after 2m0s") {
-            t.Fatalf("waitForCode() error = %v", err)
-        }
+            _, err := s.waitForCode(make(chan string))
+            if err == nil || !strings.Contains(err.Error(), "authorization timed out after 2m0s") {
+                t.Fatalf("waitForCode() error = %v", err)
+            }
+        })
     })
 }
 ```
@@ -257,16 +330,21 @@ _, err := s.waitForCode(make(chan string))
 
 ## 6. Running Tests
 
-You can run tests using standard Go tools or Bazel.
+You can run tests using standard Go tools, Bazel, or the CLI smoke test script.
 
 **Standard Go:**
 ```bash
-go test ./pkg/...
-# Verbose single test
+go test ./...
+# Single package / verbose single test
 go test -v ./pkg/channel -run TestChannel_Get
 ```
 
 **Bazel:**
 ```bash
-bazel test //pkg/...
+bazel test //...
+```
+
+**CLI Smoke Tests:**
+```bash
+./scripts/command-test.sh
 ```
