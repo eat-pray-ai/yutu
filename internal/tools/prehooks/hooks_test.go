@@ -8,33 +8,34 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(
+		os.Environ(),
+		"GIT_AUTHOR_NAME=Test",
+		"GIT_AUTHOR_EMAIL=test@example.com",
+		"GIT_COMMITTER_NAME=Test",
+		"GIT_COMMITTER_EMAIL=test@example.com",
+	)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v failed: %v\n%s", args, err, out)
+	}
+}
 
 func initTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 
-	runGit := func(args ...string) {
-		t.Helper()
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(
-			os.Environ(),
-			"GIT_AUTHOR_NAME=Test",
-			"GIT_AUTHOR_EMAIL=test@example.com",
-			"GIT_COMMITTER_NAME=Test",
-			"GIT_COMMITTER_EMAIL=test@example.com",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v failed: %v\n%s", args, err, out)
-		}
-	}
-
-	runGit("init", "-b", "main")
-	runGit("config", "user.name", "Test")
-	runGit("config", "user.email", "test@example.com")
+	runGit(t, dir, "init", "-b", "main")
+	runGit(t, dir, "config", "user.name", "Test")
+	runGit(t, dir, "config", "user.email", "test@example.com")
 	return dir
 }
 
@@ -52,57 +53,100 @@ func newTestRunner(dir string) (*runner, *bytes.Buffer) {
 
 func TestIsGitmoji(t *testing.T) {
 	tests := []struct {
+		name string
 		msg  string
 		want bool
 	}{
-		{":sparkles: Add new playlist tool", true},
-		{":bug: Fix token verifier scope check", true},
-		{":rocket:   Multiple spaces", true},
-		{":100: Full coverage", true},
-		{":white_check_mark: Add tests", true},
-		{"Add new playlist tool", false},
-		{":sparkles:", false},
-		{":sparkles: ", false},
-		{":Sparkles: Uppercase not allowed", false},
-		{"", false},
+		{"sparkles", ":sparkles: Add new playlist tool", true},
+		{"bug", ":bug: Fix token verifier scope check", true},
+		{"multiple spaces", ":rocket:   Multiple spaces", true},
+		{"digits", ":100: Full coverage", true},
+		{"underscores", ":white_check_mark: Add tests", true},
+		{"missing gitmoji", "Add new playlist tool", false},
+		{"missing subject", ":sparkles:", false},
+		{"trailing space only", ":sparkles: ", false},
+		{"uppercase not allowed", ":Sparkles: Uppercase not allowed", false},
+		{"empty", "", false},
 	}
 
 	for _, tt := range tests {
-		if got := isGitmoji(tt.msg); got != tt.want {
-			t.Errorf("isGitmoji(%q) = %v, want %v", tt.msg, got, tt.want)
-		}
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := isGitmoji(tt.msg); got != tt.want {
+					t.Errorf("isGitmoji(%q) = %v, want %v", tt.msg, got, tt.want)
+				}
+			},
+		)
 	}
 }
 
 func TestParseCommitSubject(t *testing.T) {
-	content := `
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{
+			name: "skips comments and blank lines",
+			content: `
 # Please enter the commit message
    # indented comment
 
 :sparkles: Migrate pre-hooks to Go
 
 Body line here.
-`
-	if got := parseCommitSubject(content); got != ":sparkles: Migrate pre-hooks to Go" {
-		t.Errorf("parseCommitSubject() = %q, want %q", got, ":sparkles: Migrate pre-hooks to Go")
+`,
+			want: ":sparkles: Migrate pre-hooks to Go",
+		},
+		{
+			name:    "comments only",
+			content: "# only comments\n\n",
+			want:    "",
+		},
 	}
 
-	if got := parseCommitSubject("# only comments\n\n"); got != "" {
-		t.Errorf("parseCommitSubject(comments only) = %q, want empty", got)
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := parseCommitSubject(tt.content); got != tt.want {
+					t.Errorf("parseCommitSubject() = %q, want %q", got, tt.want)
+				}
+			},
+		)
 	}
 }
 
 func TestParseGoWorkVersion(t *testing.T) {
-	ver, err := parseGoWorkVersion("go 1.27.4\n\nuse .\n")
-	if err != nil {
-		t.Fatalf("parseGoWorkVersion() unexpected error: %v", err)
-	}
-	if ver != "1.27.4" {
-		t.Errorf("parseGoWorkVersion() = %q, want %q", ver, "1.27.4")
+	tests := []struct {
+		name    string
+		content string
+		want    string
+		wantErr bool
+	}{
+		{
+			name:    "valid go.work",
+			content: "go 1.27.4\n\nuse .\n",
+			want:    "1.27.4",
+		},
+		{
+			name:    "missing go directive",
+			content: "use .\n",
+			wantErr: true,
+		},
 	}
 
-	if _, err := parseGoWorkVersion("use .\n"); err == nil {
-		t.Errorf("parseGoWorkVersion() expected error when go directive missing")
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				got, err := parseGoWorkVersion(tt.content)
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("parseGoWorkVersion() error = %v, wantErr %v", err, tt.wantErr)
+				}
+				if got != tt.want {
+					t.Errorf("parseGoWorkVersion() = %q, want %q", got, tt.want)
+				}
+			},
+		)
 	}
 }
 
@@ -110,71 +154,107 @@ func TestParseGitStatusPorcelain(t *testing.T) {
 	out := " M cmd/root.go\n?? newfile.go\nR  old.go -> renamed.go\nA  \"quoted path.go\"\n"
 	got := parseGitStatusPorcelain(out)
 	want := []string{"cmd/root.go", "newfile.go", "renamed.go", "quoted path.go"}
-	if len(got) != len(want) {
-		t.Fatalf("parseGitStatusPorcelain() = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("parseGitStatusPorcelain()[%d] = %q, want %q", i, got[i], want[i])
-		}
+	if !slices.Equal(got, want) {
+		t.Errorf("parseGitStatusPorcelain() = %v, want %v", got, want)
 	}
 }
 
 func TestParseTagFromRefs(t *testing.T) {
-	input := "refs/heads/main 1111 refs/heads/main 2222\nrefs/tags/v0.5.2 3333 refs/tags/v0.5.2 0000\n"
-	if got := parseTagFromRefs(strings.NewReader(input)); got != "v0.5.2" {
-		t.Errorf("parseTagFromRefs() = %q, want %q", got, "v0.5.2")
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "contains tag ref",
+			input: "refs/heads/main 1111 refs/heads/main 2222\nrefs/tags/v0.5.2 3333 refs/tags/v0.5.2 0000\n",
+			want:  "v0.5.2",
+		},
+		{
+			name:  "branch only",
+			input: "refs/heads/main 1111 refs/heads/main 2222\n",
+			want:  "",
+		},
 	}
 
-	branchOnly := "refs/heads/main 1111 refs/heads/main 2222\n"
-	if got := parseTagFromRefs(strings.NewReader(branchOnly)); got != "" {
-		t.Errorf("parseTagFromRefs(branchOnly) = %q, want empty", got)
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := parseTagFromRefs(strings.NewReader(tt.input)); got != tt.want {
+					t.Errorf("parseTagFromRefs() = %q, want %q", got, tt.want)
+				}
+			},
+		)
 	}
 }
 
 func TestSemVerTag(t *testing.T) {
 	tests := []struct {
+		name string
 		tag  string
 		want bool
 	}{
-		{"v1.0.0", true},
-		{"v0.5.2-beta1", true},
-		{"v0.5.2-rc.1", true},
-		{"0.5.2", false},
-		{"v1.0", false},
-		{"v1.0.0-bad_tag", false},
+		{"release", "v1.0.0", true},
+		{"beta", "v0.5.2-beta1", true},
+		{"rc with dot", "v0.5.2-rc.1", true},
+		{"missing v prefix", "0.5.2", false},
+		{"missing patch", "v1.0", false},
+		{"invalid underscore", "v1.0.0-bad_tag", false},
 	}
 
 	for _, tt := range tests {
-		if got := reSemVerTag.MatchString(tt.tag); got != tt.want {
-			t.Errorf("reSemVerTag.MatchString(%q) = %v, want %v", tt.tag, got, tt.want)
-		}
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := reSemVerTag.MatchString(tt.tag); got != tt.want {
+					t.Errorf("reSemVerTag.MatchString(%q) = %v, want %v", tt.tag, got, tt.want)
+				}
+			},
+		)
 	}
 }
 
 func TestCommitMsg(t *testing.T) {
 	dir := initTestRepo(t)
-	r, buf := newTestRunner(dir)
-
-	if err := r.commitMsg(":sparkles: Valid commit"); err != nil {
-		t.Fatalf("commitMsg(valid) failed: %v\n%s", err, buf.String())
-	}
-
-	buf.Reset()
-	if err := r.commitMsg("Invalid commit"); err == nil {
-		t.Fatalf("commitMsg(invalid) expected error")
-	}
-	if !strings.Contains(buf.String(), "Invalid commit message") {
-		t.Errorf("expected error message in output, got: %s", buf.String())
-	}
-
 	msgFile := filepath.Join(dir, "COMMIT_EDITMSG")
 	if err := os.WriteFile(msgFile, []byte("# comment\n\n:bug: Fix issue\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	buf.Reset()
-	if err := r.commitMsg(msgFile); err != nil {
-		t.Fatalf("commitMsg(file) failed: %v\n%s", err, buf.String())
+
+	tests := []struct {
+		name        string
+		input       string
+		wantErr     bool
+		wantOutSub  string
+	}{
+		{
+			name:  "valid inline message",
+			input: ":sparkles: Valid commit",
+		},
+		{
+			name:       "invalid inline message",
+			input:      "Invalid commit",
+			wantErr:    true,
+			wantOutSub: "Invalid commit message",
+		},
+		{
+			name:  "valid message from file",
+			input: msgFile,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				r, buf := newTestRunner(dir)
+				err := r.commitMsg(tt.input)
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("commitMsg(%q) error = %v, wantErr %v\n%s", tt.input, err, tt.wantErr, buf.String())
+				}
+				if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
+					t.Errorf("commitMsg(%q) output = %q, want substring %q", tt.input, buf.String(), tt.wantOutSub)
+				}
+			},
+		)
 	}
 }
 
@@ -183,11 +263,7 @@ func TestPreCommitSensitiveFile(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("git", "add", ".env")
-	cmd.Dir = dir
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("git add failed: %v\n%s", err, out)
-	}
+	runGit(t, dir, "add", ".env")
 
 	r, _ := newTestRunner(dir)
 	err := r.preCommit()
@@ -279,40 +355,53 @@ func TestPrePushTagValidation(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, args := range [][]string{
-		{"add", "."},
-		{"commit", "-m", ":tada: Initial commit"},
-	} {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v failed: %v\n%s", args, err, out)
-		}
-	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", ":tada: Initial commit")
 
 	if err := r.prePushTag("v1.0.0", ":bookmark: v1.0.0"); err != nil {
 		t.Fatalf("prePushTag(v1.0.0) unexpected error: %v", err)
 	}
 }
 
-func TestRootCmdHelpAndUnknown(t *testing.T) {
-	dir := t.TempDir()
-	r, buf := newTestRunner(dir)
-
-	cmd := newRootCmd(r)
-	cmd.SetArgs([]string{"help"})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("Execute(help) unexpected error: %v", err)
+func TestRootCmd(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		wantErrSub string
+		wantOutSub string
+	}{
+		{
+			name:       "help command",
+			args:       []string{"help"},
+			wantOutSub: "Tiered Git pre-hooks",
+		},
+		{
+			name:       "unknown command",
+			args:       []string{"unknown-hook"},
+			wantErrSub: "unknown command",
+		},
 	}
-	if !strings.Contains(buf.String(), "Tiered Git pre-hooks") {
-		t.Errorf("expected usage text, got: %s", buf.String())
-	}
 
-	buf.Reset()
-	cmd = newRootCmd(r)
-	cmd.SetArgs([]string{"unknown-hook"})
-	err := cmd.Execute()
-	if err == nil || !strings.Contains(err.Error(), "unknown command") {
-		t.Fatalf("Execute(unknown-hook) expected unknown command error, got: %v", err)
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				r, buf := newTestRunner(t.TempDir())
+				cmd := newRootCmd(r)
+				cmd.SetArgs(tt.args)
+				err := cmd.Execute()
+				if tt.wantErrSub != "" {
+					if err == nil || !strings.Contains(err.Error(), tt.wantErrSub) {
+						t.Fatalf("Execute(%v) error = %v, want substring %q", tt.args, err, tt.wantErrSub)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("Execute(%v) unexpected error: %v", tt.args, err)
+				}
+				if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
+					t.Errorf("Execute(%v) output = %q, want substring %q", tt.args, buf.String(), tt.wantOutSub)
+				}
+			},
+		)
 	}
 }

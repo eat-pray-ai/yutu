@@ -92,7 +92,7 @@ func TestIsJson(t *testing.T) {
 
 func TestIsInteractive(t *testing.T) {
 	devNull, _ := os.Open(os.DevNull)
-	defer func() { _ = devNull.Close() }()
+	t.Cleanup(func() { _ = devNull.Close() })
 
 	tests := []struct {
 		name   string
@@ -131,12 +131,20 @@ func TestIsInteractive(t *testing.T) {
 	}
 }
 
+type errWriter struct{}
+
+func (errWriter) Write([]byte) (int, error) {
+	return 0, errors.New("write failed")
+}
+
 func TestPrintJSON(t *testing.T) {
 	tests := []struct {
 		name        string
 		data        any
 		interactive bool
+		writer      io.Writer
 		wantWriter  string
+		wantErr     bool
 	}{
 		{
 			name:        "interactive indented json",
@@ -162,19 +170,38 @@ func TestPrintJSON(t *testing.T) {
 			interactive: false,
 			wantWriter:  "null\n",
 		},
+		{
+			name:    "marshal error",
+			data:    func() {},
+			wantErr: true,
+		},
+		{
+			name:    "write error",
+			data:    map[string]string{"key": "value"},
+			writer:  errWriter{},
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
 				orig := IsInteractive
 				IsInteractive = func(any) bool { return tt.interactive }
-				defer func() { IsInteractive = orig }()
+				t.Cleanup(func() { IsInteractive = orig })
 
-				writer := &bytes.Buffer{}
-				if err := PrintJSON(tt.data, writer); err != nil {
-					t.Fatalf("PrintJSON() error = %v", err)
+				var buf bytes.Buffer
+				w := tt.writer
+				if w == nil {
+					w = &buf
 				}
-				if gotWriter := writer.String(); gotWriter != tt.wantWriter {
+				err := PrintJSON(tt.data, w)
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("PrintJSON() error = %v, wantErr %v", err, tt.wantErr)
+				}
+				if tt.wantErr {
+					return
+				}
+				if gotWriter := buf.String(); gotWriter != tt.wantWriter {
 					t.Errorf("PrintJSON() = %v, want %v", gotWriter, tt.wantWriter)
 				}
 			},
@@ -186,7 +213,9 @@ func TestPrintYAML(t *testing.T) {
 	tests := []struct {
 		name       string
 		data       any
+		writer     io.Writer
 		wantWriter string
+		wantErr    bool
 	}{
 		{
 			name:       "simple yaml",
@@ -198,15 +227,34 @@ func TestPrintYAML(t *testing.T) {
 			data:       nil,
 			wantWriter: "null\n\n",
 		},
+		{
+			name:    "marshal error",
+			data:    func() {},
+			wantErr: true,
+		},
+		{
+			name:    "write error",
+			data:    map[string]string{"key": "value"},
+			writer:  errWriter{},
+			wantErr: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				writer := &bytes.Buffer{}
-				if err := PrintYAML(tt.data, writer); err != nil {
-					t.Fatalf("PrintYAML() error = %v", err)
+				var buf bytes.Buffer
+				w := tt.writer
+				if w == nil {
+					w = &buf
 				}
-				if gotWriter := writer.String(); gotWriter != tt.wantWriter {
+				err := PrintYAML(tt.data, w)
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("PrintYAML() error = %v, wantErr %v", err, tt.wantErr)
+				}
+				if tt.wantErr {
+					return
+				}
+				if gotWriter := buf.String(); gotWriter != tt.wantWriter {
 					t.Errorf("PrintYAML() = %v, want %v", gotWriter, tt.wantWriter)
 				}
 			},
@@ -214,93 +262,68 @@ func TestPrintYAML(t *testing.T) {
 	}
 }
 
-func TestPrintJSON_Error(t *testing.T) {
-	if err := PrintJSON(func() {}, &bytes.Buffer{}); err == nil {
-		t.Fatal("expected marshal error, got nil")
-	}
-}
-
-func TestPrintYAML_Error(t *testing.T) {
-	data := func() {}
-	if err := PrintYAML(data, &bytes.Buffer{}); err == nil {
-		t.Fatal("expected marshal error, got nil")
-	}
-}
-
-type errWriter struct{}
-
-func (errWriter) Write([]byte) (int, error) {
-	return 0, errors.New("write failed")
-}
-
-func TestPrintJSON_WriteError(t *testing.T) {
-	if err := PrintJSON(map[string]string{"key": "value"}, errWriter{}); err == nil {
-		t.Fatal("expected write error, got nil")
-	}
-}
-
-func TestPrintYAML_WriteError(t *testing.T) {
-	if err := PrintYAML(map[string]string{"key": "value"}, errWriter{}); err == nil {
-		t.Fatal("expected write error, got nil")
-	}
-}
-
 func TestOptIfChanged(t *testing.T) {
-	type target struct {
-		desc *string
-		tags []string
-	}
-	type opt func(*target)
+	t.Run(
+		"applies changed flag and ignores unchanged flag", func(t *testing.T) {
+			type target struct {
+				desc *string
+				tags []string
+			}
+			type opt func(*target)
 
-	withDesc := func(v *string) opt {
-		return func(t *target) { t.desc = v }
-	}
-	withTags := func(v []string) opt {
-		return func(t *target) { t.tags = v }
-	}
+			withDesc := func(v *string) opt {
+				return func(t *target) { t.desc = v }
+			}
+			withTags := func(v []string) opt {
+				return func(t *target) { t.tags = v }
+			}
 
-	flags := pflag.NewFlagSet("opt", pflag.ContinueOnError)
-	var desc string
-	var tags []string
-	flags.StringVar(&desc, "description", "default", "")
-	flags.StringSliceVar(&tags, "tags", nil, "")
+			flags := pflag.NewFlagSet("opt", pflag.ContinueOnError)
+			var desc string
+			var tags []string
+			flags.StringVar(&desc, "description", "default", "")
+			flags.StringSliceVar(&tags, "tags", nil, "")
 
-	if err := flags.Parse([]string{"--description", ""}); err != nil {
-		t.Fatal(err)
-	}
+			if err := flags.Parse([]string{"--description", ""}); err != nil {
+				t.Fatal(err)
+			}
 
-	var got target
-	OptIfChanged(flags, "description", &desc, withDesc)(&got)
-	OptIfChanged(flags, "tags", tags, withTags)(&got)
+			var got target
+			OptIfChanged(flags, "description", &desc, withDesc)(&got)
+			OptIfChanged(flags, "tags", tags, withTags)(&got)
 
-	if got.desc == nil || *got.desc != "" {
-		t.Errorf("changed flag should apply option: desc=%v", got.desc)
-	}
-	if got.tags != nil {
-		t.Errorf("unchanged flag should be a no-op: tags=%#v", got.tags)
-	}
-}
+			if got.desc == nil || *got.desc != "" {
+				t.Errorf("changed flag should apply option: desc=%v", got.desc)
+			}
+			if got.tags != nil {
+				t.Errorf("unchanged flag should be a no-op: tags=%#v", got.tags)
+			}
+		},
+	)
 
-func TestOptIfChanged_PanicsOnUnknownFlag(t *testing.T) {
-	type target struct{}
-	type opt func(*target)
+	t.Run(
+		"panics on unknown flag", func(t *testing.T) {
+			type target struct{}
+			type opt func(*target)
 
-	flags := pflag.NewFlagSet("opt", pflag.ContinueOnError)
+			flags := pflag.NewFlagSet("opt", pflag.ContinueOnError)
 
-	defer func() {
-		r := recover()
-		if r == nil {
-			t.Fatal("expected panic for unknown flag name, got nil")
-		}
-		msg, _ := r.(string)
-		if !strings.Contains(msg, `"nonexistent"`) || !strings.Contains(msg, `"opt"`) {
-			t.Errorf("panic message = %q, want flag name and command name", msg)
-		}
-	}()
+			defer func() {
+				r := recover()
+				if r == nil {
+					t.Fatal("expected panic for unknown flag name, got nil")
+				}
+				msg, _ := r.(string)
+				if !strings.Contains(msg, `"nonexistent"`) || !strings.Contains(msg, `"opt"`) {
+					t.Errorf("panic message = %q, want flag name and command name", msg)
+				}
+			}()
 
-	OptIfChanged(flags, "nonexistent", "", func(string) opt {
-		return func(*target) {}
-	})
+			OptIfChanged(flags, "nonexistent", "", func(string) opt {
+				return func(*target) {}
+			})
+		},
+	)
 }
 
 func TestExtractHl(t *testing.T) {
@@ -432,7 +455,7 @@ func TestConfirmPreRun(t *testing.T) {
 			tt.name, func(t *testing.T) {
 				orig := IsInteractive
 				IsInteractive = func(any) bool { return tt.interactive }
-				defer func() { IsInteractive = orig }()
+				t.Cleanup(func() { IsInteractive = orig })
 
 				cmd := &cobra.Command{Use: "test"}
 

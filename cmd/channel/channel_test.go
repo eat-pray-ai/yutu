@@ -10,33 +10,45 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Omitted optional flags must reach Update as nil, or an unrelated update
-// (say, only --description) overwrites the channel's keywords.
-func TestUpdate_OmitsUnchangedKeywords(t *testing.T) {
-	var opts updateOpts
-	c := &cobra.Command{}
-	opts.bindFlags(c)
-	if err := c.ParseFlags([]string{"--id", "channel-id", "--description", "d"}); err != nil {
-		t.Fatalf("parse flags: %v", err)
+func TestUpdateOpts_Build(t *testing.T) {
+	tests := []struct {
+		name         string
+		args         []string
+		wantKeywords []string
+		wantDesc     *string
+	}{
+		{
+			// Omitted optional flags must reach Update as nil, or an unrelated update
+			// (say, only --description) overwrites the channel's keywords.
+			name:         "omits unchanged keywords",
+			args:         []string{"--id", "channel-id", "--description", "d"},
+			wantKeywords: nil,
+			wantDesc:     new("d"),
+		},
+		{
+			name:         "keywords are comma-separated",
+			args:         []string{"--id", "channel-id", "--keywords", "AI agents,MCP"},
+			wantKeywords: []string{"AI agents", "MCP"},
+		},
 	}
-	got := opts.build(c.Flags())
-	if got.Keywords != nil {
-		t.Errorf("Keywords = %q, want nil when --keywords is omitted", got.Keywords)
-	}
-	if got.Description == nil || *got.Description != "d" {
-		t.Errorf("Description must keep the passed value")
-	}
-}
 
-func TestUpdate_KeywordsAreCommaSeparated(t *testing.T) {
-	var opts updateOpts
-	c := &cobra.Command{}
-	opts.bindFlags(c)
-	if err := c.ParseFlags([]string{"--id", "channel-id", "--keywords", "AI agents,MCP"}); err != nil {
-		t.Fatalf("parse flags: %v", err)
-	}
-	got := opts.build(c.Flags())
-	if want := []string{"AI agents", "MCP"}; !slices.Equal(got.Keywords, want) {
-		t.Errorf("Keywords = %q, want %q", got.Keywords, want)
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				var opts updateOpts
+				c := &cobra.Command{}
+				opts.bindFlags(c)
+				if err := c.ParseFlags(tt.args); err != nil {
+					t.Fatalf("parse flags: %v", err)
+				}
+				got := opts.build(c.Flags())
+				if !slices.Equal(got.Keywords, tt.wantKeywords) {
+					t.Errorf("Keywords = %q, want %q", got.Keywords, tt.wantKeywords)
+				}
+				if tt.wantDesc != nil && (got.Description == nil || *got.Description != *tt.wantDesc) {
+					t.Errorf("Description = %v, want %q", got.Description, *tt.wantDesc)
+				}
+			},
+		)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -38,8 +39,6 @@ func (r *testResource) EnsureService() error {
 func videoExtract(r *youtube.VideoListResponse) ([]*youtube.Video, string) {
 	return r.Items, r.NextPageToken
 }
-
-// ---------- TestPaginate ----------
 
 func TestPaginate(t *testing.T) {
 	tests := []struct {
@@ -180,7 +179,11 @@ func TestPaginate(t *testing.T) {
 	}
 }
 
-// ---------- TestPrintList ----------
+type errWriter struct{}
+
+func (errWriter) Write([]byte) (int, error) {
+	return 0, errors.New("write failed")
+}
 
 func TestPrintList(t *testing.T) {
 	items := []*youtube.Video{
@@ -193,44 +196,42 @@ func TestPrintList(t *testing.T) {
 	}
 
 	tests := []struct {
-		name   string
-		output string
+		name      string
+		output    string
+		writer    io.Writer
+		wantEmpty bool
+		wantErr   bool
 	}{
 		{name: "json output", output: "json"},
 		{name: "yaml output", output: "yaml"},
 		{name: "table output", output: "table"},
+		{name: "unknown output", output: "unknown", wantEmpty: true},
+		{name: "table write error", output: "table", writer: errWriter{}, wantErr: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := PrintList(tt.output, items, &buf, header, rowFn); err != nil {
-				t.Fatalf("PrintList(%q) error = %v", tt.output, err)
+			w := tt.writer
+			if w == nil {
+				w = &buf
 			}
-			if buf.Len() == 0 {
+			err := PrintList(tt.output, items, w, header, rowFn)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("PrintList(%q) error = %v, wantErr %v", tt.output, err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
+			}
+			if tt.wantEmpty && buf.Len() != 0 {
+				t.Errorf("PrintList(%q) output = %q, want empty", tt.output, buf.String())
+			}
+			if !tt.wantEmpty && buf.Len() == 0 {
 				t.Errorf("PrintList(%q) produced empty output", tt.output)
 			}
 		})
 	}
 }
-
-type errWriter struct{}
-
-func (errWriter) Write([]byte) (int, error) {
-	return 0, errors.New("write failed")
-}
-
-func TestPrintList_WriteError(t *testing.T) {
-	items := []*youtube.Video{{Id: "v1"}}
-	header := table.Row{"ID"}
-	rowFn := func(v *youtube.Video) table.Row { return table.Row{v.Id} }
-
-	if err := PrintList("table", items, errWriter{}, header, rowFn); err == nil {
-		t.Fatal("expected table write error, got nil")
-	}
-}
-
-// ---------- TestPrintResult ----------
 
 func TestPrintResult(t *testing.T) {
 	data := map[string]string{"id": "v1", "title": "Title 1"}
@@ -238,8 +239,10 @@ func TestPrintResult(t *testing.T) {
 	tests := []struct {
 		name      string
 		output    string
+		writer    io.Writer
 		wantEmpty bool
 		wantSub   string
+		wantErr   bool
 	}{
 		{
 			name:      "json output",
@@ -262,13 +265,27 @@ func TestPrintResult(t *testing.T) {
 			wantEmpty: false,
 			wantSub:   "Video v1 updated",
 		},
+		{
+			name:    "default output write error",
+			output:  "",
+			writer:  errWriter{},
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var buf bytes.Buffer
-			if err := PrintResult(tt.output, data, &buf, "Video %s updated", "v1"); err != nil {
-				t.Fatalf("PrintResult(%q) error = %v", tt.output, err)
+			w := tt.writer
+			if w == nil {
+				w = &buf
+			}
+			err := PrintResult(tt.output, data, w, "Video %s updated", "v1")
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("PrintResult(%q) error = %v, wantErr %v", tt.output, err, tt.wantErr)
+			}
+			if tt.wantErr {
+				return
 			}
 			if tt.wantEmpty && buf.Len() != 0 {
 				t.Errorf("PrintResult(%q) should produce no output, got %q", tt.output, buf.String())
@@ -280,12 +297,6 @@ func TestPrintResult(t *testing.T) {
 				t.Errorf("PrintResult(%q) = %q, want substring %q", tt.output, buf.String(), tt.wantSub)
 			}
 		})
-	}
-}
-
-func TestPrintResult_WriteError(t *testing.T) {
-	if err := PrintResult("", nil, errWriter{}, "Video %s updated", "v1"); err == nil {
-		t.Fatal("expected default output write error, got nil")
 	}
 }
 
@@ -338,9 +349,7 @@ func TestRunListTest(t *testing.T) {
 	)
 }
 
-// ---------- TestSetContext ----------
-
-func TestSetContext(t *testing.T) {
+func TestFields_SetContext(t *testing.T) {
 	f := &Fields{}
 	ctx := t.Context()
 	f.SetContext(ctx)
@@ -349,74 +358,83 @@ func TestSetContext(t *testing.T) {
 	}
 }
 
-func TestGetFields(t *testing.T) {
+func TestFields_GetFields(t *testing.T) {
 	f := &Fields{}
 	if got := f.GetFields(); got != f {
 		t.Error("GetFields() did not return receiver")
 	}
 }
 
-func TestPrintList_UnknownOutput(t *testing.T) {
-	items := []*youtube.Video{{Id: "v1"}}
-	header := table.Row{"ID"}
-	rowFn := func(v *youtube.Video) table.Row { return table.Row{v.Id} }
-
-	var buf bytes.Buffer
-	if err := PrintList("unknown", items, &buf, header, rowFn); err != nil {
-		t.Fatalf("PrintList() error = %v", err)
-	}
-	if buf.Len() != 0 {
-		t.Errorf("PrintList() output = %q, want empty", buf.String())
-	}
-}
-
-// ---------- TestEnsureService ----------
-
-func TestEnsureService(t *testing.T) {
+func TestFields_EnsureService(t *testing.T) {
 	t.Run("service already set", func(t *testing.T) {
 		svc := &youtube.Service{}
 		f := &Fields{Service: svc}
-		err := f.EnsureService()
-		if err != nil {
+		if err := f.EnsureService(); err != nil {
 			t.Errorf("EnsureService() error = %v, want nil", err)
 		}
 		if f.Service != svc {
 			t.Errorf("EnsureService() changed Service pointer")
 		}
 	})
-}
 
-func TestEnsureService_UsesDefaultServiceProvider(t *testing.T) {
-	originalProvider := DefaultServiceProvider
-	t.Cleanup(func() { DefaultServiceProvider = originalProvider })
+	t.Run("uses DefaultServiceProvider", func(t *testing.T) {
+		originalProvider := DefaultServiceProvider
+		t.Cleanup(func() { DefaultServiceProvider = originalProvider })
 
-	wantSvc := &youtube.Service{}
-	ctx := context.WithValue(t.Context(), providerContextKey{}, "test-user")
-	called := false
-	var ctxValue any
-	SetDefaultServiceProvider(func(gotCtx context.Context) (*youtube.Service, error) {
-		called = true
-		if gotCtx != ctx {
-			t.Errorf("ServiceProvider context = %p, want %p", gotCtx, ctx)
+		wantSvc := &youtube.Service{}
+		ctx := context.WithValue(t.Context(), providerContextKey{}, "test-user")
+		called := false
+		var ctxValue any
+		SetDefaultServiceProvider(func(gotCtx context.Context) (*youtube.Service, error) {
+			called = true
+			if gotCtx != ctx {
+				t.Errorf("ServiceProvider context = %p, want %p", gotCtx, ctx)
+			}
+			ctxValue = gotCtx.Value(providerContextKey{})
+			return wantSvc, nil
+		})
+
+		f := &Fields{}
+		f.SetContext(ctx)
+		if err := f.EnsureService(); err != nil {
+			t.Fatalf("EnsureService() error = %v, want nil", err)
 		}
-		ctxValue = gotCtx.Value(providerContextKey{})
-		return wantSvc, nil
+		if !called {
+			t.Fatal("expected DefaultServiceProvider to be called")
+		}
+		if ctxValue != "test-user" {
+			t.Errorf("provider context value = %v, want test-user", ctxValue)
+		}
+		if f.Service != wantSvc {
+			t.Error("EnsureService() did not assign provider service")
+		}
 	})
 
-	f := &Fields{}
-	f.SetContext(ctx)
-	if err := f.EnsureService(); err != nil {
-		t.Fatalf("EnsureService() error = %v, want nil", err)
-	}
-	if !called {
-		t.Fatal("expected DefaultServiceProvider to be called")
-	}
-	if ctxValue != "test-user" {
-		t.Errorf("provider context value = %v, want test-user", ctxValue)
-	}
-	if f.Service != wantSvc {
-		t.Error("EnsureService() did not assign provider service")
-	}
+	t.Run("falls back without context", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("YUTU_CREDENTIAL", "")
+		t.Setenv("YUTU_CACHE_TOKEN", "")
+		t.Chdir(t.TempDir())
+
+		f := &Fields{}
+		err := f.EnsureService()
+		if err == nil {
+			t.Fatal("expected credential error when no credentials exist, got nil")
+		}
+	})
+
+	t.Run("falls back with context no token", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("YUTU_CREDENTIAL", "")
+		t.Setenv("YUTU_CACHE_TOKEN", "")
+		t.Chdir(t.TempDir())
+
+		f := &Fields{}
+		f.SetContext(t.Context())
+		if err := f.EnsureService(); err == nil {
+			t.Fatal("expected credential error when no credentials exist, got nil")
+		}
+	})
 }
 
 func TestSetDefaultServiceProvider_NilRestoresDefault(t *testing.T) {
@@ -433,37 +451,12 @@ func TestSetDefaultServiceProvider_NilRestoresDefault(t *testing.T) {
 	}
 }
 
-func TestEnsureService_FallsBackWithoutContext(t *testing.T) {
-	f := &Fields{}
-	err := f.EnsureService()
-	if err == nil {
-		t.Skip("credentials available in environment, skipping fallback test")
-	}
-	if err.Error() == "" {
-		t.Error("expected non-empty error message")
-	}
-}
-
-func TestEnsureService_FallsBackWithContextNoToken(t *testing.T) {
-	f := &Fields{}
-	f.SetContext(t.Context())
-	// No TokenInfo in context → should fall back to file auth
-	err := f.EnsureService()
-	if err == nil {
-		t.Skip("credentials available in environment, skipping")
-	}
-	// Should get credential error, not context/token error
-	_ = err
-}
-
 func TestTokenInfoFromContext_Nil(t *testing.T) {
 	info := sdkauth.TokenInfoFromContext(t.Context())
 	if info != nil {
 		t.Error("expected nil TokenInfo from plain context")
 	}
 }
-
-// ---------- Generic option functions ----------
 
 func TestWithMaxResults(t *testing.T) {
 	tests := []struct {
@@ -502,13 +495,8 @@ func TestWithIds(t *testing.T) {
 	r := &testResource{}
 	ids := []string{"id1", "id2", "id3"}
 	WithIds[*testResource](ids)(r)
-	if len(r.Ids) != len(ids) {
-		t.Fatalf("WithIds() got %d ids, want %d", len(r.Ids), len(ids))
-	}
-	for i, id := range r.Ids {
-		if id != ids[i] {
-			t.Errorf("WithIds()[%d] = %q, want %q", i, id, ids[i])
-		}
+	if !slices.Equal(r.Ids, ids) {
+		t.Errorf("WithIds() = %v, want %v", r.Ids, ids)
 	}
 }
 
@@ -516,13 +504,8 @@ func TestWithParts(t *testing.T) {
 	r := &testResource{}
 	parts := []string{"snippet", "contentDetails"}
 	WithParts[*testResource](parts)(r)
-	if len(r.Parts) != len(parts) {
-		t.Fatalf("WithParts() got %d parts, want %d", len(r.Parts), len(parts))
-	}
-	for i, p := range r.Parts {
-		if p != parts[i] {
-			t.Errorf("WithParts()[%d] = %q, want %q", i, p, parts[i])
-		}
+	if !slices.Equal(r.Parts, parts) {
+		t.Errorf("WithParts() = %v, want %v", r.Parts, parts)
 	}
 }
 

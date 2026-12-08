@@ -80,36 +80,63 @@ func TestMCPCmdPreRunE_AuthConfig(t *testing.T) {
 		_ = mcpCmd.Flags().Set("mode", origMode)
 	})
 
-	mcpConfig.Auth = nil
-	if err := mcpCmd.Flags().Set("mode", "stdio"); err != nil {
-		t.Fatalf("set mode=stdio: %v", err)
-	}
-	if err := mcpCmd.PreRunE(mcpCmd, nil); err != nil {
-		t.Fatalf("PreRunE(stdio): %v", err)
-	}
-	if mcpConfig.Auth != nil {
-		t.Errorf("mcpConfig.Auth = %v, want nil in stdio mode", mcpConfig.Auth)
+	tests := []struct {
+		name     string
+		mode     string
+		wantAuth bool
+	}{
+		{
+			name:     "stdio mode disables auth",
+			mode:     "stdio",
+			wantAuth: false,
+		},
+		{
+			name:     "http mode enables Google bearer auth",
+			mode:     "http",
+			wantAuth: true,
+		},
 	}
 
-	if err := mcpCmd.Flags().Set("mode", "http"); err != nil {
-		t.Fatalf("set mode=http: %v", err)
-	}
-	if err := mcpCmd.PreRunE(mcpCmd, nil); err != nil {
-		t.Fatalf("PreRunE(http): %v", err)
-	}
-	if mcpConfig.Auth == nil {
-		t.Fatal("mcpConfig.Auth = nil, want non-nil in http mode")
-	}
-	if mcpConfig.Auth.TokenVerifier == nil {
-		t.Error("mcpConfig.Auth.TokenVerifier = nil, want non-nil")
-	}
-	if mcpConfig.Auth.BearerOptions == nil {
-		t.Fatal("mcpConfig.Auth.BearerOptions = nil, want non-nil")
-	}
-	if !slices.Equal(mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes) {
-		t.Errorf("BearerOptions.Scopes = %v, want %v", mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes)
-	}
-	if want := []string{"https://accounts.google.com"}; !slices.Equal(mcpConfig.Auth.AuthorizationServers, want) {
-		t.Errorf("AuthorizationServers = %v, want %v", mcpConfig.Auth.AuthorizationServers, want)
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				mcpConfig.Auth = nil
+				if err := mcpCmd.Flags().Set("mode", tt.mode); err != nil {
+					t.Fatalf("set mode=%s: %v", tt.mode, err)
+				}
+				if err := mcpCmd.PreRunE(mcpCmd, nil); err != nil {
+					t.Fatalf("PreRunE(%s): %v", tt.mode, err)
+				}
+				if !tt.wantAuth {
+					if mcpConfig.Auth != nil {
+						t.Errorf("mcpConfig.Auth = %v, want nil in %s mode", mcpConfig.Auth, tt.mode)
+					}
+					return
+				}
+				if mcpConfig.Auth == nil {
+					t.Fatalf("mcpConfig.Auth = nil, want non-nil in %s mode", tt.mode)
+				}
+				if mcpConfig.Auth.TokenVerifier == nil {
+					t.Error("mcpConfig.Auth.TokenVerifier = nil, want non-nil")
+				}
+				if mcpConfig.Auth.BearerOptions == nil {
+					t.Fatal("mcpConfig.Auth.BearerOptions = nil, want non-nil")
+				}
+				if !slices.Equal(mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes) {
+					t.Errorf(
+						"BearerOptions.Scopes = %v, want %v",
+						mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes,
+					)
+				}
+				if want := []string{"https://accounts.google.com"}; !slices.Equal(
+					mcpConfig.Auth.AuthorizationServers, want,
+				) {
+					t.Errorf(
+						"AuthorizationServers = %v, want %v",
+						mcpConfig.Auth.AuthorizationServers, want,
+					)
+				}
+			},
+		)
 	}
 }

@@ -13,10 +13,20 @@ import (
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 )
 
-func TestGoogleTokenVerifier_ValidToken(t *testing.T) {
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+func TestNewGoogleTokenVerifier(t *testing.T) {
+	tests := []struct {
+		name        string
+		token       string
+		handler     http.HandlerFunc
+		wantErr     error
+		wantUserID  string
+		wantScopes  int
+		wantRawTok  string
+	}{
+		{
+			name:  "valid token",
+			token: "valid-google-token",
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				token := r.URL.Query().Get("access_token")
 				if token != "valid-google-token" {
 					w.WriteHeader(http.StatusBadRequest)
@@ -31,67 +41,59 @@ func TestGoogleTokenVerifier_ValidToken(t *testing.T) {
 					},
 				)
 			},
-		),
-	)
-	ts.Start()
-
-	verifier := NewGoogleTokenVerifier(ts.URL)
-	info, err := verifier(t.Context(), "valid-google-token", nil)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if info.UserID != "user-123" {
-		t.Errorf("UserID = %q, want 'user-123'", info.UserID)
-	}
-	if len(info.Scopes) != 3 {
-		t.Errorf("Scopes = %v, want 3 scopes", info.Scopes)
-	}
-	raw, ok := info.Extra["access_token"]
-	if !ok || raw != "valid-google-token" {
-		t.Errorf("Extra[access_token] = %v, want 'valid-google-token'", raw)
-	}
-	if info.Expiration.IsZero() {
-		t.Error("expected non-zero expiration")
-	}
-}
-
-func TestGoogleTokenVerifier_InvalidToken(t *testing.T) {
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+			wantUserID: "user-123",
+			wantScopes: 3,
+			wantRawTok: "valid-google-token",
+		},
+		{
+			name:  "invalid token",
+			token: "bad-token",
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusBadRequest)
 				_ = json.MarshalWrite(w, map[string]string{"error": "invalid_token"})
 			},
-		),
-	)
-	ts.Start()
-
-	verifier := NewGoogleTokenVerifier(ts.URL)
-	_, err := verifier(t.Context(), "bad-token", nil)
-	if err == nil {
-		t.Fatal("expected error for invalid token")
-	}
-	if !errors.Is(err, sdkauth.ErrInvalidToken) {
-		t.Errorf("error = %v, want ErrInvalidToken", err)
-	}
-}
-
-func TestGoogleTokenVerifier_ServerError(t *testing.T) {
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+			wantErr: sdkauth.ErrInvalidToken,
+		},
+		{
+			name:  "server error",
+			token: "any-token",
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		),
-	)
-	ts.Start()
-
-	verifier := NewGoogleTokenVerifier(ts.URL)
-	_, err := verifier(t.Context(), "any-token", nil)
-	if err == nil {
-		t.Fatal("expected error for server failure")
+			wantErr: sdkauth.ErrInvalidToken,
+		},
 	}
-	if !errors.Is(err, sdkauth.ErrInvalidToken) {
-		t.Errorf("error = %v, want ErrInvalidToken", err)
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				ts := httptest.NewTestServer(t, tt.handler)
+				ts.Start()
+				verifier := NewGoogleTokenVerifier(ts.URL)
+				info, err := verifier(t.Context(), tt.token, nil)
+				if tt.wantErr != nil {
+					if !errors.Is(err, tt.wantErr) {
+						t.Fatalf("verifier() error = %v, want %v", err, tt.wantErr)
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("verifier() unexpected error = %v", err)
+				}
+				if info.UserID != tt.wantUserID {
+					t.Errorf("UserID = %q, want %q", info.UserID, tt.wantUserID)
+				}
+				if len(info.Scopes) != tt.wantScopes {
+					t.Errorf("Scopes = %v, want %d scopes", info.Scopes, tt.wantScopes)
+				}
+				raw, ok := info.Extra["access_token"]
+				if !ok || raw != tt.wantRawTok {
+					t.Errorf("Extra[access_token] = %v, want %q", raw, tt.wantRawTok)
+				}
+				if info.Expiration.IsZero() {
+					t.Error("expected non-zero expiration")
+				}
+			},
+		)
 	}
 }

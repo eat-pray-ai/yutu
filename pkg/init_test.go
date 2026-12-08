@@ -28,11 +28,7 @@ func TestInitLogger(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if tt.level != "" {
-					t.Setenv("YUTU_LOG_LEVEL", tt.level)
-				} else {
-					_ = os.Unsetenv("YUTU_LOG_LEVEL")
-				}
+				t.Setenv("YUTU_LOG_LEVEL", tt.level)
 				initLogger()
 				if logger == nil {
 					t.Error("logger is nil")
@@ -43,45 +39,58 @@ func TestInitLogger(t *testing.T) {
 }
 
 func TestInitRootDir(t *testing.T) {
-	// Save original RootDir and restore after test
 	origRootDir := RootDir
 	origRoot := Root
-	defer func() {
+	t.Cleanup(func() {
 		RootDir = origRootDir
 		Root = origRoot
-	}()
+	})
 
-	t.Run(
-		"with env var", func(t *testing.T) {
-			wd, _ := os.Getwd()
-			t.Setenv("YUTU_ROOT", wd)
-			initRootDir()
-			if *RootDir != wd {
-				t.Errorf("expected %s, got %s", wd, *RootDir)
-			}
-			if Root == nil {
-				t.Error("Root is nil")
-			}
-		},
-	)
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	t.Run(
-		"without env var", func(t *testing.T) {
-			_ = os.Unsetenv("YUTU_ROOT")
-			initRootDir()
-			if RootDir == nil {
-				t.Error("RootDir is nil")
-			}
-			// Should fallback to CWD
-			wd, _ := os.Getwd()
-			if *RootDir != wd {
-				t.Errorf("expected %s, got %s", wd, *RootDir)
-			}
+	tests := []struct {
+		name    string
+		envVal  string
+		wantDir string
+	}{
+		{
+			name:    "with env var",
+			envVal:  wd,
+			wantDir: wd,
 		},
-	)
+		{
+			name:    "without env var",
+			envVal:  "",
+			wantDir: wd,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				t.Setenv("YUTU_ROOT", tt.envVal)
+				if tt.envVal == "" {
+					_ = os.Unsetenv("YUTU_ROOT")
+				}
+				initRootDir()
+				if RootDir == nil {
+					t.Fatal("RootDir is nil")
+				}
+				if *RootDir != tt.wantDir {
+					t.Errorf("RootDir = %q, want %q", *RootDir, tt.wantDir)
+				}
+				if Root == nil {
+					t.Error("Root is nil")
+				}
+			},
+		)
+	}
 }
 
-func TestOpenUploadFile(t *testing.T) {
+func TestOpenFile(t *testing.T) {
 	tests := []struct {
 		name      string
 		file      string
@@ -107,11 +116,11 @@ func TestOpenUploadFile(t *testing.T) {
 				_, err := OpenFile(tt.file)
 				if tt.wantBlock && !errors.Is(err, ErrBlockedFile) {
 					t.Errorf(
-						"OpenUploadFile(%q) error = %v, want ErrBlockedFile", tt.file, err,
+						"OpenFile(%q) error = %v, want ErrBlockedFile", tt.file, err,
 					)
 				}
 				if !tt.wantBlock && errors.Is(err, ErrBlockedFile) {
-					t.Errorf("OpenUploadFile(%q) blocked unexpectedly", tt.file)
+					t.Errorf("OpenFile(%q) blocked unexpectedly", tt.file)
 				}
 			},
 		)
