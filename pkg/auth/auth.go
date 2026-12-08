@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -60,10 +59,6 @@ var Scopes = []string{
 }
 
 func (s *svc) GetService() (*youtube.Service, error) {
-	if s.initErr != nil {
-		return nil, s.initErr
-	}
-
 	client, err := s.refreshClient()
 	if err != nil {
 		return nil, err
@@ -78,20 +73,39 @@ func (s *svc) GetService() (*youtube.Service, error) {
 }
 
 func (s *svc) refreshClient() (client *http.Client, err error) {
-	config, err := s.getConfig()
+	if s.accessToken != "" {
+		ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: s.accessToken})
+		return oauth2.NewClient(s.ctx, ts), nil
+	}
+
+	authedToken := &oauth2.Token{}
+	tokenErr := json.Unmarshal([]byte(s.CacheToken), authedToken)
+	if tokenErr == nil && authedToken.Valid() {
+		if s.initErr != nil || s.Credential == "" {
+			return oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(authedToken)), nil
+		}
+		oauthConfig, err := s.getOauthConfig()
+		if err != nil {
+			return nil, err
+		}
+		return oauthConfig.Client(s.ctx, authedToken), nil
+	}
+
+	if s.initErr != nil {
+		return nil, s.initErr
+	}
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		return nil, err
 	}
-	authedToken := &oauth2.Token{}
-	err = json.Unmarshal([]byte(s.CacheToken), authedToken)
-	if err != nil {
+	if tokenErr != nil {
 		if s.nonInteractive {
 			if s.CacheToken == "" {
 				return nil, ErrAuthRequired
 			}
-			return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
+			return nil, fmt.Errorf("%w: %w", ErrAuthRequired, tokenErr)
 		}
-		client, authedToken, err = s.newClient(config)
+		client, authedToken, err = s.newClient(oauthConfig)
 		if err != nil {
 			return nil, err
 		}
@@ -103,34 +117,30 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 		return client, nil
 	}
 
-	if !authedToken.Valid() {
-		tokenSource := config.TokenSource(s.ctx, authedToken)
-		authedToken, err = tokenSource.Token()
-		if err != nil && s.nonInteractive {
-			return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
+	tokenSource := oauthConfig.TokenSource(s.ctx, authedToken)
+	authedToken, err = tokenSource.Token()
+	if err != nil && s.nonInteractive {
+		return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
+	}
+	if err != nil && s.tokenFile != "" {
+		client, authedToken, err = s.newClient(oauthConfig)
+		if err != nil {
+			return nil, err
 		}
-		if err != nil && s.tokenFile != "" {
-			client, authedToken, err = s.newClient(config)
-			if err != nil {
-				return nil, err
-			}
-			if err := s.saveToken(authedToken); err != nil {
-				return nil, err
-			}
-			return client, nil
-		} else if err != nil {
-			return nil, fmt.Errorf("%s: %w", refreshTokenFailed, err)
+		if err := s.saveToken(authedToken); err != nil {
+			return nil, err
 		}
-
-		if authedToken != nil && s.tokenFile != "" {
-			if err := s.saveToken(authedToken); err != nil {
-				return nil, err
-			}
-		}
-		return config.Client(s.ctx, authedToken), nil
+		return client, nil
+	} else if err != nil {
+		return nil, fmt.Errorf("%s: %w", refreshTokenFailed, err)
 	}
 
-	return config.Client(s.ctx, authedToken), nil
+	if authedToken != nil && s.tokenFile != "" {
+		if err := s.saveToken(authedToken); err != nil {
+			return nil, err
+		}
+	}
+	return oauthConfig.Client(s.ctx, authedToken), nil
 }
 
 func (s *svc) newClient(config *oauth2.Config) (
@@ -152,17 +162,17 @@ func (s *svc) newClient(config *oauth2.Config) (
 	return client, token, nil
 }
 
-func (s *svc) getConfig() (*oauth2.Config, error) {
-	config, err := google.ConfigFromJSON([]byte(s.Credential), Scopes...)
+func (s *svc) getOauthConfig() (*oauth2.Config, error) {
+	oauthConfig, err := google.ConfigFromJSON([]byte(s.Credential), Scopes...)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", parseSecretFailed, err)
 	}
 
 	if s.redirectURL != "" {
-		config.RedirectURL = s.redirectURL
+		oauthConfig.RedirectURL = s.redirectURL
 	}
 
-	return config, nil
+	return oauthConfig, nil
 }
 
 func (s *svc) startWebServer(redirectURL string) (chan string, func() error, error) {
@@ -341,25 +351,21 @@ func (s *svc) waitForManualOrCallback(
 }
 
 func (s *svc) saveToken(token *oauth2.Token) error {
-	dir := filepath.Dir(s.tokenFile)
-	if err := pkg.Root.MkdirAll(dir, 0755); err != nil {
-		slog.Error(cacheTokenFailed, "dir", dir, "error", err)
+	data, err := json.Marshal(token)
+	if err != nil {
 		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
 	}
 
-	f, err := pkg.Root.OpenFile(
-		s.tokenFile, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0600,
-	)
-	if err != nil {
-		slog.Error(cacheTokenFailed, "file", s.tokenFile, "error", err)
+	target := s.tokenFile
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(*pkg.RootDir, target)
+	}
+
+	if err := WriteFileAtomic(target, data, 0o600); err != nil {
+		slog.Error(cacheTokenFailed, "file", target, "error", err)
 		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
 	}
-	defer func() { _ = f.Close() }()
-	err = json.MarshalWrite(f, token)
-	if err != nil {
-		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
-	}
-	slog.Debug("Token cached to file", "file", s.tokenFile)
+	slog.Debug("Token cached to file", "file", target)
 
 	return nil
 }

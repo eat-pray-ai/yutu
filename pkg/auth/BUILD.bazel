@@ -4,6 +4,7 @@ go_library(
     name = "auth",
     srcs = [
         "auth.go",
+        "config.go",
         "service.go",
         "verifier.go",
     ],
@@ -25,6 +26,7 @@ go_test(
     name = "auth_test",
     srcs = [
         "auth_test.go",
+        "config_test.go",
         "service_test.go",
         "verifier_test.go",
     ],

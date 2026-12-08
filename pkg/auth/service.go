@@ -6,12 +6,14 @@ package auth
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -32,6 +34,7 @@ const (
 type svc struct {
 	Credential     string `yaml:"credential" json:"credential"`
 	CacheToken     string `yaml:"cache_token" json:"cache_token"`
+	accessToken    string
 	credFile       string
 	tokenFile      string
 	redirectURL    string
@@ -155,55 +158,98 @@ func (s *svc) openURL(url string) (err error) {
 	return err
 }
 
+func tryReadFile(path string, fsys fs.FS) (data []byte, absPath string, found bool, err error) {
+	absPath, relPath := utils.ResolveFSPath(*pkg.RootDir, path)
+	if fsys != nil && fs.ValidPath(relPath) {
+		info, statErr := fs.Stat(fsys, relPath)
+		if statErr != nil || info.IsDir() {
+			return nil, absPath, false, nil
+		}
+		data, err = fs.ReadFile(fsys, relPath)
+		return data, absPath, true, err
+	}
+
+	info, statErr := os.Stat(absPath)
+	if statErr != nil || info.IsDir() {
+		return nil, absPath, false, nil
+	}
+	data, err = os.ReadFile(absPath)
+	return data, absPath, true, err
+}
+
+func loadAuthInput(explicit, defaultFile string, fsys fs.FS) (content, filePath string, err error) {
+	if explicit != "" {
+		data, absPath, found, readErr := tryReadFile(explicit, fsys)
+		if found {
+			return string(data), absPath, readErr
+		}
+		if strings.HasSuffix(explicit, ".json") {
+			return "", absPath, os.ErrNotExist
+		}
+		decoded, decodeErr := utils.DecodeInlineJSON(explicit)
+		if decodeErr == nil {
+			return decoded, "", nil
+		}
+		return "", "", decodeErr
+	}
+
+	cfgPath := filepath.Join(ConfigDir(), defaultFile)
+	for _, candidate := range []string{cfgPath, defaultFile} {
+		if data, absPath, found, readErr := tryReadFile(candidate, fsys); found {
+			return string(data), absPath, readErr
+		}
+	}
+	return "", cfgPath, os.ErrNotExist
+}
+
 func WithCredential(cred string, fsys fs.FS) Option {
 	return func(s *svc) {
-		cred = cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"), s.credFile)
-		absCred, relCred := utils.ResolveFSPath(*pkg.RootDir, cred)
-		if _, err := fs.Stat(fsys, relCred); err == nil {
-			s.credFile = absCred
-			credBytes, err := fs.ReadFile(fsys, relCred)
-			if err != nil {
-				s.initErr = fmt.Errorf("%s: %w", readSecretFailed, err)
-				slog.Error(
-					readSecretFailed, "hint", authHint, "path", absCred, "error", err,
-				)
-			}
-			s.Credential = string(credBytes)
-			return
+		explicit := cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"))
+		content, filePath, err := loadAuthInput(explicit, DefaultCredentialFile, fsys)
+		if filePath != "" && !errors.Is(err, os.ErrNotExist) {
+			s.credFile = filePath
 		}
-
-		decoded, err := utils.DecodeInlineJSON(cred)
 		if err != nil {
-			s.initErr = fmt.Errorf("%s: %w", parseSecretFailed, err)
-			slog.Error(parseSecretFailed, "hint", authHint, "error", err)
+			switch {
+			case errors.Is(err, os.ErrNotExist) && explicit == "":
+				s.initErr = fmt.Errorf(
+					"%s: %s not found in %s or current directory",
+					readSecretFailed, DefaultCredentialFile, ConfigDir(),
+				)
+				slog.Error(readSecretFailed, "hint", authHint, "configDir", ConfigDir())
+			case filePath != "":
+				s.initErr = fmt.Errorf("%s: %w", readSecretFailed, err)
+				slog.Error(readSecretFailed, "hint", authHint, "path", filePath, "error", err)
+			default:
+				s.initErr = fmt.Errorf("%s: %w", parseSecretFailed, err)
+				slog.Error(parseSecretFailed, "hint", authHint, "error", err)
+			}
 			return
 		}
-		s.Credential = decoded
+		s.Credential = content
 	}
 }
 
 func WithCacheToken(token string, fsys fs.FS) Option {
 	return func(s *svc) {
-		token = cmp.Or(token, os.Getenv("YUTU_CACHE_TOKEN"), "youtube.token.json")
-		absToken, relToken := utils.ResolveFSPath(*pkg.RootDir, token)
-		if _, err := fs.Stat(fsys, relToken); err == nil {
-			tokenBytes, err := fs.ReadFile(fsys, relToken)
-			if err != nil {
-				slog.Warn(readTokenFailed, "path", absToken, "error", err)
-			}
-			s.tokenFile = relToken
-			s.CacheToken = string(tokenBytes)
-			return
-		} else if os.IsNotExist(err) && strings.HasSuffix(token, ".json") {
-			s.tokenFile = relToken
+		explicit := cmp.Or(token, os.Getenv("YUTU_CACHE_TOKEN"))
+		content, filePath, err := loadAuthInput(explicit, DefaultTokenFile, fsys)
+		s.tokenFile = filePath
+		if err == nil {
+			s.CacheToken = content
 			return
 		}
-
-		decoded, err := utils.DecodeInlineJSON(token)
-		if err != nil {
-			slog.Warn(parseTokenFailed, "token", token, "error", err)
+		if errors.Is(err, os.ErrNotExist) {
 			return
 		}
-		s.CacheToken = decoded
+		if filePath != "" {
+			slog.Warn(readTokenFailed, "path", filePath, "error", err)
+			return
+		}
+		if tok := strings.TrimSpace(explicit); tok != "" && !strings.HasPrefix(tok, "{") {
+			s.accessToken = tok
+			return
+		}
+		slog.Warn(parseTokenFailed, "token", explicit, "error", err)
 	}
 }

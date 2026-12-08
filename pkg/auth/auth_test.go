@@ -52,29 +52,29 @@ func TestGetConfig_Success(t *testing.T) {
 		WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
 	).(*svc)
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig returned error: %v", err)
 	}
 
-	if config.ClientID != "test-client-id" {
+	if oauthConfig.ClientID != "test-client-id" {
 		t.Errorf(
-			"unexpected ClientID: got %q, want %q", config.ClientID, "test-client-id",
+			"unexpected ClientID: got %q, want %q", oauthConfig.ClientID, "test-client-id",
 		)
 	}
-	if config.ClientSecret != "test-secret" {
+	if oauthConfig.ClientSecret != "test-secret" {
 		t.Errorf(
-			"unexpected ClientSecret: got %q, want %q", config.ClientSecret,
+			"unexpected ClientSecret: got %q, want %q", oauthConfig.ClientSecret,
 			"test-secret",
 		)
 	}
-	if config.RedirectURL != "http://localhost" {
+	if oauthConfig.RedirectURL != "http://localhost" {
 		t.Errorf(
-			"unexpected RedirectURL: got %q, want %q", config.RedirectURL,
+			"unexpected RedirectURL: got %q, want %q", oauthConfig.RedirectURL,
 			"http://localhost",
 		)
 	}
-	if len(config.Scopes) == 0 {
+	if len(oauthConfig.Scopes) == 0 {
 		t.Fatalf("expected scopes to be populated, got none")
 	}
 }
@@ -85,14 +85,14 @@ func TestGetConfig_WithRedirectURL(t *testing.T) {
 		WithRedirectURL("http://localhost:8216"),
 	).(*svc)
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig returned error: %v", err)
 	}
 
-	if config.RedirectURL != "http://localhost:8216" {
+	if oauthConfig.RedirectURL != "http://localhost:8216" {
 		t.Errorf(
-			"unexpected RedirectURL: got %q, want %q", config.RedirectURL,
+			"unexpected RedirectURL: got %q, want %q", oauthConfig.RedirectURL,
 			"http://localhost:8216",
 		)
 	}
@@ -103,7 +103,7 @@ func TestGetConfig_InvalidJSON(t *testing.T) {
 		WithCredential("not-a-json", os.DirFS(".")),
 	).(*svc)
 
-	_, err := s.getConfig()
+	_, err := s.getOauthConfig()
 	if err == nil {
 		t.Fatalf("expected error from getConfig with invalid JSON, got nil")
 	}
@@ -440,13 +440,13 @@ func TestGetConfig_Scopes(t *testing.T) {
 		WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
 	).(*svc)
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig returned error: %v", err)
 	}
 
-	if len(config.Scopes) != 3 {
-		t.Fatalf("expected 3 scopes, got %d", len(config.Scopes))
+	if len(oauthConfig.Scopes) != 3 {
+		t.Fatalf("expected 3 scopes, got %d", len(oauthConfig.Scopes))
 	}
 
 	expectedScopes := []string{
@@ -455,8 +455,8 @@ func TestGetConfig_Scopes(t *testing.T) {
 		youtube.YoutubeChannelMembershipsCreatorScope,
 	}
 	for i, expected := range expectedScopes {
-		if config.Scopes[i] != expected {
-			t.Errorf("scope[%d] = %q, want %q", i, config.Scopes[i], expected)
+		if oauthConfig.Scopes[i] != expected {
+			t.Errorf("scope[%d] = %q, want %q", i, oauthConfig.Scopes[i], expected)
 		}
 	}
 }
@@ -495,11 +495,11 @@ func TestGetTokenFromWeb_PromptFallbackSuccess(t *testing.T) {
 	s.state = "test-state"
 	s.openURLFunc = func(string) error { return errors.New("browser unavailable") }
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	token, err := s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	token, err := s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err != nil {
 		t.Fatalf("getTokenFromWeb() error = %v", err)
 	}
@@ -521,11 +521,11 @@ func TestGetTokenFromWeb_ExchangeError(t *testing.T) {
 	s.state = "test-state"
 	s.openURLFunc = func(string) error { return errors.New("browser unavailable") }
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	_, err = s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	_, err = s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err == nil || !strings.Contains(err.Error(), exchangeFailed) {
 		t.Fatalf("getTokenFromWeb() error = %v, want %q", err, exchangeFailed)
 	}
@@ -694,11 +694,11 @@ func TestGetTokenFromWeb_NoBrowserWithFullRedirectURL(t *testing.T) {
 	s.in = strings.NewReader("http://localhost:8216/?state=remote-state&code=4%2Fremote-code&scope=test\n")
 	s.out = io.Discard
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	token, err := s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	token, err := s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err != nil {
 		t.Fatalf("getTokenFromWeb() error = %v", err)
 	}
@@ -731,11 +731,11 @@ func TestGetTokenFromWeb_RemoteSSHAutoNoBrowser(t *testing.T) {
 	).(*svc)
 	s.state = "ssh-state"
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	token, err := s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	token, err := s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err != nil {
 		t.Fatalf("getTokenFromWeb() error = %v", err)
 	}
@@ -761,11 +761,11 @@ func TestGetTokenFromWeb_CodeProvider(t *testing.T) {
 	).(*svc)
 	s.state = "gui-state"
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	token, err := s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	token, err := s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err != nil {
 		t.Fatalf("getTokenFromWeb() error = %v", err)
 	}
@@ -810,15 +810,69 @@ func TestGetTokenFromWeb_NoBrowserCallbackWinsRace(t *testing.T) {
 	).(*svc)
 	s.state = "race-state"
 
-	config, err := s.getConfig()
+	oauthConfig, err := s.getOauthConfig()
 	if err != nil {
 		t.Fatalf("getConfig() error = %v", err)
 	}
-	token, err := s.getTokenFromWeb(config, "http://example.com/auth", "verifier")
+	token, err := s.getTokenFromWeb(oauthConfig, "http://example.com/auth", "verifier")
 	if err != nil {
 		t.Fatalf("getTokenFromWeb() error = %v", err)
 	}
 	if token.AccessToken != "forwarded-token" {
 		t.Errorf("AccessToken = %q, want forwarded-token", token.AccessToken)
+	}
+}
+
+func TestGetService_DirectCacheTokenWithoutCredential(t *testing.T) {
+	expiry := time.Now().Add(time.Hour).Format(time.RFC3339)
+
+	tests := []struct {
+		name      string
+		envVal    string
+		wantToken string
+	}{
+		{
+			name:      "raw access token",
+			envVal:    "ya29.pre-obtained-access-token",
+			wantToken: "ya29.pre-obtained-access-token",
+		},
+		{
+			name:      "valid JSON token",
+			envVal:    `{"access_token":"cached-json-token","token_type":"Bearer","expiry":"` + expiry + `"}`,
+			wantToken: "cached-json-token",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("YUTU_CACHE_TOKEN", tt.envVal)
+
+			var gotAuth string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotAuth = r.Header.Get("Authorization")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"items":[]}`)
+			}))
+			defer srv.Close()
+
+			s := NewY2BService(
+				WithContext(t.Context()),
+				WithCredential("invalid-or-missing-credential", os.DirFS(".")),
+				WithCacheToken("", os.DirFS(".")),
+			)
+
+			service, err := s.GetService()
+			if err != nil {
+				t.Fatalf("GetService() error = %v", err)
+			}
+			service.BasePath = srv.URL
+
+			if _, err := service.Channels.List([]string{"id"}).Mine(true).Do(); err != nil {
+				t.Fatalf("Channels.List() error = %v", err)
+			}
+			if want := "Bearer " + tt.wantToken; gotAuth != want {
+				t.Errorf("Authorization header = %q, want %q", gotAuth, want)
+			}
+		})
 	}
 }

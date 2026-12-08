@@ -98,7 +98,7 @@ func TestNewY2BService(t *testing.T) {
 				Credential: credential,
 				CacheToken: cacheToken,
 				credFile:   absCred,
-				tokenFile:  tokenFile,
+				tokenFile:  absToken,
 				timeout:    defaultCallbackTimeout,
 				ctx:        t.Context(),
 				in:         reader,
