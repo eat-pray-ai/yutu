@@ -18,7 +18,7 @@ go_test(
     srcs = ["videoTrainability_test.go"],
     embed = [":videoTrainability"],
     deps = [
-        "@org_golang_google_api//option",
+        "//pkg/common",
         "@org_golang_google_api//youtube/v3:youtube",
     ],
 )

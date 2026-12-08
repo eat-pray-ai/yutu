@@ -190,6 +190,19 @@ func (r *runner) preCommit() error {
 		}
 		r.success("Go module dependencies are clean and tidy.")
 
+		if _, err := exec.LookPath("bazel"); err == nil {
+			r.info("Running gazelle...")
+			if err := r.runQuiet("bazel", "run", "//:gazelle"); err != nil {
+				return err
+			}
+			if err := r.command("git", "diff", "--quiet", "--", "*BUILD.bazel").Run(); err != nil {
+				return errors.New("gazelle updated BUILD.bazel files; please stage them before committing")
+			}
+			r.success("Gazelle BUILD.bazel files are up to date.")
+		} else {
+			r.warn("'bazel' not found in PATH; skipping gazelle check.")
+		}
+
 		if err := r.runStep("go fix -diff", "go", "fix", "-diff", "./..."); err != nil {
 			return err
 		}

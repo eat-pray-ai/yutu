@@ -21,7 +21,7 @@ const (
 	rootLong  = "Tiered Git pre-hooks based on docs/BEFORE_RELEASE.md."
 
 	preCommitShort = "Run pre-commit hygiene and code generation checks"
-	preCommitLong  = "Run fast code hygiene checks: sensitive files, resource registration, code generators, license headers, go.work version sync, go mod tidy, go fix -diff, and lint."
+	preCommitLong  = "Run fast code hygiene checks: sensitive files, resource registration, code generators, license headers, go.work version sync, go mod tidy, gazelle, go fix -diff, and lint."
 
 	commitMsgShort   = "Validate commit message adheres to Gitmoji convention"
 	commitMsgLong    = "Validate that a commit message file, literal text, or HEAD commit message follows the Gitmoji convention."
