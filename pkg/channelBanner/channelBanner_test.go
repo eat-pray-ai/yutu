@@ -6,124 +6,15 @@ package channelBanner
 import (
 	"bytes"
 	"net/http"
-	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
-	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
 )
-
-func TestChannelBanner_Insert_Error(t *testing.T) {
-	// Setup pkg.Root for file tests
-	tmpDir := t.TempDir()
-	f, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = f
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = f.Close() }()
-
-	svc, _ := youtube.NewService(t.Context(), option.WithAPIKey("test"))
-
-	// Test: File open error
-	cb := NewChannelBanner(WithFile("non_existent.jpg"), WithService(svc))
-	if err := cb.Insert(&bytes.Buffer{}); err == nil {
-		t.Error("expected error for non-existent file, got nil")
-	}
-
-	// Test: API error
-	if err := os.WriteFile(
-		tmpDir+"/test.jpg", []byte("content"), 0644,
-	); err != nil {
-		t.Fatal(err)
-	}
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusInternalServerError)
-			},
-		),
-	)
-	svc, _ = youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
-	)
-	cb = NewChannelBanner(
-		WithFile("test.jpg"), WithService(svc), WithChannelId("cid"),
-	)
-	if err := cb.Insert(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from API, got nil")
-	}
-}
-
-func TestChannelBanner_Insert_Output(t *testing.T) {
-	tmpDir := t.TempDir()
-	f, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = f
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = f.Close() }()
-
-	if err := os.WriteFile(
-		tmpDir+"/test.jpg", []byte("content"), 0644,
-	); err != nil {
-		t.Fatal(err)
-	}
-
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"url": "https://example.com/banner.jpg"}`))
-			},
-		),
-	)
-	svc, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
-	)
-
-	tests := []struct {
-		name        string
-		output      string
-		expectEmpty bool
-	}{
-		{"json", "json", false},
-		{"yaml", "yaml", false},
-		{"silent", "silent", true},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				cb := NewChannelBanner(
-					WithFile("test.jpg"), WithService(svc), WithChannelId("cid"),
-					WithOutput(tt.output),
-				)
-				var buf bytes.Buffer
-				if err := cb.Insert(&buf); err != nil {
-					t.Fatalf("unexpected error: %v", err)
-				}
-				if tt.expectEmpty {
-					if buf.Len() > 0 {
-						t.Errorf("expected empty output, got %s", buf.String())
-					}
-				} else {
-					if buf.Len() == 0 {
-						t.Error("expected output, got empty")
-					}
-				}
-			},
-		)
-	}
-}
 
 func TestNewChannelBanner(t *testing.T) {
 	svc := &youtube.Service{}
@@ -214,11 +105,40 @@ func TestNewChannelBanner(t *testing.T) {
 }
 
 func TestChannelBanner_Insert(t *testing.T) {
+	tmpDir := t.TempDir()
+	root, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldRoot := pkg.Root
+	pkg.Root = root
+	t.Cleanup(func() {
+		pkg.Root = oldRoot
+		_ = root.Close()
+	})
+
+	if err := os.WriteFile(
+		filepath.Join(tmpDir, "test_banner.jpg"), []byte("dummy image content"), 0644,
+	); err != nil {
+		t.Fatalf("failed to create dummy file: %v", err)
+	}
+
+	okHandler := func(verify func(*http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if verify != nil {
+				verify(r)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"url": "https://example.com/banner.jpg"}`))
+		}
+	}
+
 	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
+		name        string
+		opts        []Option
+		handler     http.HandlerFunc
+		wantErr     bool
+		expectEmpty bool
 	}{
 		{
 			name: "insert channel banner",
@@ -226,7 +146,7 @@ func TestChannelBanner_Insert(t *testing.T) {
 				WithChannelId("channel-id"),
 				WithFile("test_banner.jpg"),
 			},
-			verify: func(r *http.Request) {
+			handler: okHandler(func(r *http.Request) {
 				if r.Method != "POST" {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
@@ -236,8 +156,7 @@ func TestChannelBanner_Insert(t *testing.T) {
 						r.URL.Query().Get("channelId"),
 					)
 				}
-			},
-			wantErr: false,
+			}),
 		},
 		{
 			name: "insert channel banner with onBehalfOfContentOwner",
@@ -246,15 +165,14 @@ func TestChannelBanner_Insert(t *testing.T) {
 				WithFile("test_banner.jpg"),
 				WithOBOCO("owner-id"),
 			},
-			verify: func(r *http.Request) {
+			handler: okHandler(func(r *http.Request) {
 				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
 					t.Errorf(
 						"expected onBehalfOfContentOwner=owner-id, got %s",
 						r.URL.Query().Get("onBehalfOfContentOwner"),
 					)
 				}
-			},
-			wantErr: false,
+			}),
 		},
 		{
 			name: "insert channel banner with onBehalfOfContentOwnerChannel",
@@ -263,46 +181,87 @@ func TestChannelBanner_Insert(t *testing.T) {
 				WithFile("test_banner.jpg"),
 				WithOBOCOC("channel-id"),
 			},
-			verify: func(r *http.Request) {
+			handler: okHandler(func(r *http.Request) {
 				if r.URL.Query().Get("onBehalfOfContentOwnerChannel") != "channel-id" {
 					t.Errorf(
 						"expected onBehalfOfContentOwnerChannel=channel-id, got %s",
 						r.URL.Query().Get("onBehalfOfContentOwnerChannel"),
 					)
 				}
+			}),
+		},
+		{
+			name: "insert json output",
+			opts: []Option{
+				WithChannelId("channel-id"),
+				WithFile("test_banner.jpg"),
+				WithOutput("json"),
 			},
-			wantErr: false,
+			handler: okHandler(nil),
+		},
+		{
+			name: "insert yaml output",
+			opts: []Option{
+				WithChannelId("channel-id"),
+				WithFile("test_banner.jpg"),
+				WithOutput("yaml"),
+			},
+			handler: okHandler(nil),
+		},
+		{
+			name: "insert silent output",
+			opts: []Option{
+				WithChannelId("channel-id"),
+				WithFile("test_banner.jpg"),
+				WithOutput("silent"),
+			},
+			handler:     okHandler(nil),
+			expectEmpty: true,
+		},
+		{
+			name: "file open error",
+			opts: []Option{
+				WithChannelId("channel-id"),
+				WithFile("non_existent.jpg"),
+			},
+			handler: okHandler(nil),
+			wantErr: true,
+		},
+		{
+			name: "api error",
+			opts: []Option{
+				WithChannelId("channel-id"),
+				WithFile("test_banner.jpg"),
+			},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantErr: true,
 		},
 	}
-
-	err := os.WriteFile("test_banner.jpg", []byte("dummy image content"), 0644)
-	if err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
-	}
-	defer func() { _ = os.Remove("test_banner.jpg") }()
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"url": "https://example.com/banner.jpg"}`))
-						},
-					),
-				)
-
+				svc := common.NewTestService(t, tt.handler)
 				opts := append([]Option{WithService(svc)}, tt.opts...)
 				cb := NewChannelBanner(opts...)
 				var buf bytes.Buffer
-				if err := cb.Insert(&buf); (err != nil) != tt.wantErr {
+				err := cb.Insert(&buf)
+				if (err != nil) != tt.wantErr {
 					t.Errorf(
 						"ChannelBanner.Insert() error = %v, wantErr %v", err, tt.wantErr,
 					)
+					return
+				}
+				if tt.wantErr {
+					return
+				}
+				if tt.expectEmpty && buf.Len() > 0 {
+					t.Errorf("expected empty output, got %s", buf.String())
+				}
+				if !tt.expectEmpty && buf.Len() == 0 {
+					t.Error("expected output, got empty")
 				}
 			},
 		)

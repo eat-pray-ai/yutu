@@ -22,7 +22,6 @@ func TestNewLiveStream(t *testing.T) {
 	}
 
 	svc := &youtube.Service{}
-	mine := true
 
 	tests := []struct {
 		name string
@@ -36,7 +35,7 @@ func TestNewLiveStream(t *testing.T) {
 					WithIds([]string{"stream1", "stream2"}),
 					WithTitle("Test Stream"),
 					WithDescription(new("A test stream")),
-					WithMine(&mine),
+					WithMine(new(true)),
 					WithFrameRate("60fps"),
 					WithIngestionType("rtmp"),
 					WithResolution("1080p"),
@@ -57,7 +56,7 @@ func TestNewLiveStream(t *testing.T) {
 				OBOCO:         "owner123",
 				Title:         "Test Stream",
 				Description:   new("A test stream"),
-				Mine:          &mine,
+				Mine:          new(true),
 				FrameRate:     "60fps",
 				IngestionType: "rtmp",
 				Resolution:    "1080p",
@@ -70,6 +69,27 @@ func TestNewLiveStream(t *testing.T) {
 				opts: []Option{},
 			},
 			want: &LiveStream{Fields: common.Fields{}},
+		},
+		{
+			name: "with nil boolean options",
+			args: args{
+				opts: []Option{
+					WithMine(nil),
+				},
+			},
+			want: &LiveStream{Fields: common.Fields{}},
+		},
+		{
+			name: "with false boolean options",
+			args: args{
+				opts: []Option{
+					WithMine(new(false)),
+				},
+			},
+			want: &LiveStream{
+				Fields: common.Fields{},
+				Mine:   new(false),
+			},
 		},
 		{
 			name: "with zero max results",
@@ -173,13 +193,10 @@ func TestLiveStream_Get(t *testing.T) {
 		},
 		{
 			name: "get live streams with mine",
-			opts: func() []Option {
-				mine := true
-				return []Option{
-					WithMine(&mine),
-					WithMaxResults(1),
-				}
-			}(),
+			opts: []Option{
+				WithMine(new(true)),
+				WithMaxResults(1),
+			},
 			verify: func(r *http.Request) {
 				q := r.URL.Query()
 				if q.Get("mine") != "true" {
@@ -244,10 +261,9 @@ func TestLiveStream_Get(t *testing.T) {
 func TestLiveStream_Get_Pagination(t *testing.T) {
 	svc := common.NewTestService(t, common.PaginationHandler("stream"))
 
-	mine := true
 	s := NewLiveStream(
 		WithService(svc),
-		WithMine(&mine),
+		WithMine(new(true)),
 		WithMaxResults(22),
 	)
 	got, err := s.Get()
@@ -275,13 +291,12 @@ func TestLiveStream_List(t *testing.T) {
 		]
 	}`
 
-	mine := true
 	common.RunListTest(
 		t, mockResponse,
 		func(svc *youtube.Service, output string) func(io.Writer) error {
 			s := NewLiveStream(
 				WithService(svc),
-				WithMine(&mine),
+				WithMine(new(true)),
 				WithOutput(output),
 				WithMaxResults(1),
 			)

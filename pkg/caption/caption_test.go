@@ -8,14 +8,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
-	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
 )
 
@@ -32,16 +31,6 @@ func TestNewCaption(t *testing.T) {
 	}
 
 	svc := &youtube.Service{}
-	isAutoSyncedTrue := true
-	isAutoSyncedFalse := false
-	isCCTrue := true
-	isCCFalse := false
-	isDraftTrue := true
-	isDraftFalse := false
-	isEasyReaderTrue := true
-	isEasyReaderFalse := false
-	isLargeTrue := true
-	isLargeFalse := false
 
 	tests := []struct {
 		name string
@@ -55,11 +44,11 @@ func TestNewCaption(t *testing.T) {
 					WithIds([]string{"caption1", "caption2"}),
 					WithFile("/path/to/file.srt"),
 					WithAudioTrackType("primary"),
-					WithIsAutoSynced(&isAutoSyncedTrue),
-					WithIsCC(&isCCTrue),
-					WithIsDraft(&isDraftTrue),
-					WithIsEasyReader(&isEasyReaderTrue),
-					WithIsLarge(&isLargeTrue),
+					WithIsAutoSynced(new(true)),
+					WithIsCC(new(true)),
+					WithIsDraft(new(true)),
+					WithIsEasyReader(new(true)),
+					WithIsLarge(new(true)),
 					WithLanguage("en"),
 					WithName("English Captions"),
 					WithTrackKind("standard"),
@@ -77,11 +66,11 @@ func TestNewCaption(t *testing.T) {
 				OBOCO:          "owner123",
 				File:           "/path/to/file.srt",
 				AudioTrackType: "primary",
-				IsAutoSynced:   &isAutoSyncedTrue,
-				IsCC:           &isCCTrue,
-				IsDraft:        &isDraftTrue,
-				IsEasyReader:   &isEasyReaderTrue,
-				IsLarge:        &isLargeTrue,
+				IsAutoSynced:   new(true),
+				IsCC:           new(true),
+				IsDraft:        new(true),
+				IsEasyReader:   new(true),
+				IsLarge:        new(true),
 				Language:       "en",
 				Name:           "English Captions",
 				TrackKind:      "standard",
@@ -115,20 +104,20 @@ func TestNewCaption(t *testing.T) {
 			name: "with false boolean options",
 			args: args{
 				opts: []Option{
-					WithIsAutoSynced(&isAutoSyncedFalse),
-					WithIsCC(&isCCFalse),
-					WithIsDraft(&isDraftFalse),
-					WithIsEasyReader(&isEasyReaderFalse),
-					WithIsLarge(&isLargeFalse),
+					WithIsAutoSynced(new(false)),
+					WithIsCC(new(false)),
+					WithIsDraft(new(false)),
+					WithIsEasyReader(new(false)),
+					WithIsLarge(new(false)),
 				},
 			},
 			want: &Caption{
 				Fields:       common.Fields{},
-				IsAutoSynced: &isAutoSyncedFalse,
-				IsCC:         &isCCFalse,
-				IsDraft:      &isDraftFalse,
-				IsEasyReader: &isEasyReaderFalse,
-				IsLarge:      &isLargeFalse,
+				IsAutoSynced: new(false),
+				IsCC:         new(false),
+				IsDraft:      new(false),
+				IsEasyReader: new(false),
+				IsLarge:      new(false),
 			},
 		},
 		{
@@ -167,14 +156,14 @@ func TestNewCaption(t *testing.T) {
 					WithIds([]string{"caption1"}),
 					WithLanguage("fr"),
 					WithVideoId("video456"),
-					WithIsCC(&isCCTrue),
+					WithIsCC(new(true)),
 				},
 			},
 			want: &Caption{
 				Ids:      []string{"caption1"},
 				Language: "fr",
 				VideoId:  "video456",
-				IsCC:     &isCCTrue,
+				IsCC:     new(true),
 			},
 		},
 	}
@@ -707,131 +696,118 @@ func TestCaption_Download(t *testing.T) {
 }
 
 func TestCaption_Insert_Error(t *testing.T) {
-	// Setup pkg.Root for file tests
 	tmpDir := t.TempDir()
-	f, err := os.OpenRoot(tmpDir)
+	root, err := os.OpenRoot(tmpDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldRoot := pkg.Root
-	pkg.Root = f
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = f.Close() }()
+	pkg.Root = root
+	t.Cleanup(func() {
+		pkg.Root = oldRoot
+		_ = root.Close()
+	})
 
-	svc, _ := youtube.NewService(t.Context(), option.WithAPIKey("test"))
-
-	// Test: File open error
-	c := NewCaption(WithFile("non_existent.srt"), WithService(svc))
-	if err := c.Insert(&bytes.Buffer{}); err == nil {
-		t.Error("expected error for non-existent file, got nil")
-	}
-
-	// Test: Blocked credential file
-	cBlocked := NewCaption(WithFile("client_secret.json"), WithService(svc))
-	if err := cBlocked.Insert(&bytes.Buffer{}); !errors.Is(
-		err, pkg.ErrBlockedFile,
-	) {
-		t.Errorf("expected ErrBlockedFile for client_secret.json, got %v", err)
-	}
-
-	// Test: API error
-	// Create dummy file
 	if err := os.WriteFile(
-		tmpDir+"/test.srt", []byte("content"), 0644,
+		filepath.Join(tmpDir, "test.srt"), []byte("content"), 0644,
 	); err != nil {
 		t.Fatal(err)
 	}
 
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+	tests := []struct {
+		name      string
+		file      string
+		handler   http.HandlerFunc
+		targetErr error
+	}{
+		{
+			name: "file open error",
+			file: "non_existent.srt",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+		},
+		{
+			name: "blocked credential file",
+			file: "client_secret.json",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+			targetErr: pkg.ErrBlockedFile,
+		},
+		{
+			name: "api error",
+			file: "test.srt",
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		),
-	)
+		},
+	}
 
-	svc, _ = youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
-	)
-	c = NewCaption(WithFile("test.srt"), WithService(svc))
-	if err := c.Insert(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from API, got nil")
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				svc := common.NewTestService(t, tt.handler)
+				c := NewCaption(WithFile(tt.file), WithService(svc))
+				err := c.Insert(&bytes.Buffer{})
+				if err == nil {
+					t.Fatalf("Caption.Insert() error = nil, want error")
+				}
+				if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
+					t.Errorf("Caption.Insert() error = %v, want %v", err, tt.targetErr)
+				}
+			},
+		)
 	}
 }
 
 func TestCaption_Update_Error(t *testing.T) {
-	// Setup pkg.Root
 	tmpDir := t.TempDir()
-	f, err := os.OpenRoot(tmpDir)
+	root, err := os.OpenRoot(tmpDir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	oldRoot := pkg.Root
-	pkg.Root = f
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = f.Close() }()
+	pkg.Root = root
+	t.Cleanup(func() {
+		pkg.Root = oldRoot
+		_ = root.Close()
+	})
 
-	// Test: File open error (when file is specified)
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+	tests := []struct {
+		name      string
+		opts      []Option
+		handler   http.HandlerFunc
+		targetErr error
+	}{
+		{
+			name: "file open error",
+			opts: []Option{WithFile("non_existent.srt"), WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"items": [{"id": "1", "snippet": {"videoId": "v1"}}]}`))
 			},
-		),
-	)
-	svc, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
-	)
-
-	c := NewCaption(
-		WithFile("non_existent.srt"), WithService(svc), WithVideoId("v1"),
-	)
-	if err := c.Update(&bytes.Buffer{}); err == nil {
-		t.Error("expected error for non-existent file, got nil")
-	}
-
-	// Test: Get error
-	tsError := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+		},
+		{
+			name: "get error",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		),
-	)
-	svcError, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(tsError.URL),
-		option.WithHTTPClient(tsError.Client()),
-		option.WithAPIKey("test"),
-	)
-	c = NewCaption(WithService(svcError), WithVideoId("v1"))
-	if err := c.Update(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from Get, got nil")
-	}
-
-	// Test: No caption found
-	tsEmpty := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+		},
+		{
+			name: "no caption found",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"items": []}`))
 			},
-		),
-	)
-	svcEmpty, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(tsEmpty.URL),
-		option.WithHTTPClient(tsEmpty.Client()),
-		option.WithAPIKey("test"),
-	)
-	c = NewCaption(WithService(svcEmpty), WithVideoId("v1"))
-	if err := c.Update(&bytes.Buffer{}); !errors.Is(err, errGetCaption) {
-		t.Errorf("expected errGetCaption, got %v", err)
-	}
-
-	// Test: API Update Error
-	tsUpdateErr := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+			targetErr: errGetCaption,
+		},
+		{
+			name: "api update error",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "GET" {
 					w.Header().Set("Content-Type", "application/json")
 					_, _ = w.Write([]byte(`{"items": [{"id": "1", "snippet": {"videoId": "v1"}}]}`))
@@ -839,29 +815,34 @@ func TestCaption_Update_Error(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		),
-	)
-	svcUpdateErr, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(tsUpdateErr.URL),
-		option.WithHTTPClient(tsUpdateErr.Client()),
-		option.WithAPIKey("test"),
-	)
-	c = NewCaption(WithService(svcUpdateErr), WithVideoId("v1"))
-	if err := c.Update(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from API Update, got nil")
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				svc := common.NewTestService(t, tt.handler)
+				opts := append([]Option{WithService(svc)}, tt.opts...)
+				c := NewCaption(opts...)
+				err := c.Update(&bytes.Buffer{})
+				if err == nil {
+					t.Fatalf("Caption.Update() error = nil, want error")
+				}
+				if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
+					t.Errorf("Caption.Update() error = %v, want %v", err, tt.targetErr)
+				}
+			},
+		)
 	}
 }
 
 func TestCaption_Delete_Error(t *testing.T) {
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
 			func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
 		),
-	)
-	svc, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
 	)
 
 	c := NewCaption(WithService(svc), WithIds([]string{"id1"}))
@@ -871,42 +852,38 @@ func TestCaption_Delete_Error(t *testing.T) {
 }
 
 func TestCaption_Download_Error(t *testing.T) {
-	// Test API Error
-	ts := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+	tests := []struct {
+		name    string
+		file    string
+		handler http.HandlerFunc
+	}{
+		{
+			name: "api error",
+			file: "out.srt",
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		),
-	)
-	svc, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(ts.URL), option.WithHTTPClient(ts.Client()), option.WithAPIKey("test"),
-	)
-
-	c := NewCaption(
-		WithService(svc), WithIds([]string{"id1"}), WithFile("out.srt"),
-	)
-	if err := c.Download(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from Download API, got nil")
-	}
-
-	// Test File Creation Error
-	ts2 := httptest.NewTestServer(t,
-		http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+		},
+		{
+			name: "file creation error",
+			file: t.TempDir(),
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				_, _ = w.Write([]byte("content"))
 			},
-		),
-	)
-	svc2, _ := youtube.NewService(
-		t.Context(), option.WithEndpoint(ts2.URL),
-		option.WithHTTPClient(ts2.Client()),
-		option.WithAPIKey("test"),
-	)
-	// Use a directory as file path to trigger error.
-	tmpDir := t.TempDir()
-	c = NewCaption(WithService(svc2), WithIds([]string{"id1"}), WithFile(tmpDir))
-	if err := c.Download(&bytes.Buffer{}); err == nil {
-		t.Error("expected error for file creation, got nil")
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				svc := common.NewTestService(t, tt.handler)
+				c := NewCaption(
+					WithService(svc), WithIds([]string{"id1"}), WithFile(tt.file),
+				)
+				if err := c.Download(&bytes.Buffer{}); err == nil {
+					t.Errorf("Caption.Download() error = nil, want error")
+				}
+			},
+		)
 	}
 }

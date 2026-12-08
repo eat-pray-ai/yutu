@@ -20,10 +20,6 @@ func TestNewComment(t *testing.T) {
 		opts []Option
 	}
 
-	canRateTrue := true
-	canRateFalse := false
-	banAuthorTrue := true
-	banAuthorFalse := false
 	svc := &youtube.Service{}
 
 	tests := []struct {
@@ -37,14 +33,14 @@ func TestNewComment(t *testing.T) {
 				opts: []Option{
 					WithIds([]string{"comment1", "comment2"}),
 					WithAuthorChannelId("author123"),
-					WithCanRate(&canRateTrue),
+					WithCanRate(new(true)),
 					WithChannelId("channel123"),
 					WithMaxResults(50),
 					WithParentId("parent123"),
 					WithTextFormat("html"),
 					WithTextOriginal("This is a comment"),
 					WithModerationStatus("published"),
-					WithBanAuthor(&banAuthorTrue),
+					WithBanAuthor(new(true)),
 					WithVideoId("video123"),
 					WithViewerRating("like"),
 					WithParts([]string{"id", "snippet"}),
@@ -60,12 +56,12 @@ func TestNewComment(t *testing.T) {
 				MaxResults:       50,
 				ChannelId:        "channel123",
 				AuthorChannelId:  "author123",
-				CanRate:          &canRateTrue,
+				CanRate:          new(true),
 				ParentId:         "parent123",
 				TextFormat:       "html",
 				TextOriginal:     "This is a comment",
 				ModerationStatus: "published",
-				BanAuthor:        &banAuthorTrue,
+				BanAuthor:        new(true),
 				VideoId:          "video123",
 				ViewerRating:     "like",
 			},
@@ -91,14 +87,14 @@ func TestNewComment(t *testing.T) {
 			name: "with false boolean options",
 			args: args{
 				opts: []Option{
-					WithCanRate(&canRateFalse),
-					WithBanAuthor(&banAuthorFalse),
+					WithCanRate(new(false)),
+					WithBanAuthor(new(false)),
 				},
 			},
 			want: &Comment{
 				Fields:    common.Fields{},
-				CanRate:   &canRateFalse,
-				BanAuthor: &banAuthorFalse,
+				CanRate:   new(false),
+				BanAuthor: new(false),
 			},
 		},
 		{
@@ -344,10 +340,7 @@ func TestComment_Insert(t *testing.T) {
 				WithAuthorChannelId("author-id"),
 				WithChannelId("channel-id"),
 				WithVideoId("video-id"),
-				func(c *Comment) {
-					b := true
-					c.CanRate = &b
-				},
+				WithCanRate(new(true)),
 			},
 			verify: func(r *http.Request) {
 				if r.Method != "POST" {
@@ -415,10 +408,7 @@ func TestComment_Update(t *testing.T) {
 			name: "update comment with canRate and viewerRating",
 			opts: []Option{
 				WithIds([]string{"comment-id"}),
-				func(c *Comment) {
-					b := true
-					c.CanRate = &b
-				},
+				WithCanRate(new(true)),
 				WithViewerRating("like"),
 				WithMaxResults(1),
 			},
@@ -557,7 +547,6 @@ func TestComment_MarkAsSpam(t *testing.T) {
 }
 
 func TestComment_SetModerationStatus(t *testing.T) {
-	banAuthorTrue := true
 	tests := []struct {
 		name    string
 		opts    []Option
@@ -591,7 +580,7 @@ func TestComment_SetModerationStatus(t *testing.T) {
 			opts: []Option{
 				WithIds([]string{"comment-id"}),
 				WithModerationStatus("published"),
-				WithBanAuthor(&banAuthorTrue),
+				WithBanAuthor(new(true)),
 			},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("banAuthor") != "true" {

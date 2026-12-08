@@ -22,8 +22,6 @@ func TestNewPlaylist(t *testing.T) {
 		opts []Option
 	}
 
-	mineTrue := true
-	mineFalse := false
 	svc := &youtube.Service{}
 
 	tests := []struct {
@@ -44,7 +42,7 @@ func TestNewPlaylist(t *testing.T) {
 					WithPrivacy("public"),
 					WithHl("en"),
 					WithMaxResults(50),
-					WithMine(&mineTrue),
+					WithMine(new(true)),
 					WithOBOCO("owner123"),
 					WithOBOCOC("ownerChannel123"),
 					WithParts([]string{"id", "snippet"}),
@@ -66,7 +64,7 @@ func TestNewPlaylist(t *testing.T) {
 				Tags:        []string{"tag1", "tag2", "tag3"},
 				Language:    new("en"),
 				Privacy:     "public",
-				Mine:        &mineTrue,
+				Mine:        new(true),
 				OBOCOC:      "ownerChannel123",
 			},
 		},
@@ -90,12 +88,12 @@ func TestNewPlaylist(t *testing.T) {
 			name: "with false boolean options",
 			args: args{
 				opts: []Option{
-					WithMine(&mineFalse),
+					WithMine(new(false)),
 				},
 			},
 			want: &Playlist{
 				Fields: common.Fields{},
-				Mine:   &mineFalse,
+				Mine:   new(false),
 			},
 		},
 		{
@@ -217,10 +215,7 @@ func TestPlaylist_Get(t *testing.T) {
 		{
 			name: "get playlists mine",
 			opts: []Option{
-				func(p *Playlist) {
-					b := true
-					p.Mine = &b
-				},
+				WithMine(new(true)),
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {

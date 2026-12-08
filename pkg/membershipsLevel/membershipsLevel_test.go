@@ -47,6 +47,17 @@ func TestNewMembershipsLevel(t *testing.T) {
 			},
 			want: &MembershipsLevel{Fields: common.Fields{}},
 		},
+		{
+			name: "with empty string values",
+			args: args{
+				opts: []Option{
+					WithOutput(""),
+				},
+			},
+			want: &MembershipsLevel{
+				Output: "",
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -65,35 +76,74 @@ func TestNewMembershipsLevel(t *testing.T) {
 }
 
 func TestMembershipsLevel_Get(t *testing.T) {
-	svc := common.NewTestService(
-		t, http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
+	tests := []struct {
+		name    string
+		opts    []Option
+		handler http.HandlerFunc
+		wantLen int
+		wantErr bool
+	}{
+		{
+			name: "get memberships levels",
+			opts: []Option{
+				WithParts([]string{"snippet"}),
+			},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != "GET" {
+					t.Errorf("expected GET, got %s", r.Method)
+				}
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write(
 					[]byte(`{
-			"items": [
-				{
-					"id": "level-1",
-					"snippet": {
-						"levelDetails": {
-							"displayName": "Level 1"
-						}
-					}
-				}
-			]
-		}`),
+						"items": [
+							{
+								"id": "level-1",
+								"snippet": {
+									"levelDetails": {
+										"displayName": "Level 1"
+									}
+								}
+							}
+						]
+					}`),
 				)
 			},
-		),
-	)
-
-	m := NewMembershipsLevel(WithService(svc))
-	got, err := m.Get()
-	if err != nil {
-		t.Errorf("MembershipsLevel.Get() error = %v", err)
+			wantLen: 1,
+			wantErr: false,
+		},
+		{
+			name: "api error",
+			opts: []Option{
+				WithParts([]string{"snippet"}),
+			},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantLen: 0,
+			wantErr: true,
+		},
 	}
-	if len(got) != 1 {
-		t.Errorf("MembershipsLevel.Get() got length = %v, want 1", len(got))
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				svc := common.NewTestService(t, tt.handler)
+				opts := append([]Option{WithService(svc)}, tt.opts...)
+				m := NewMembershipsLevel(opts...)
+				got, err := m.Get()
+				if (err != nil) != tt.wantErr {
+					t.Errorf(
+						"MembershipsLevel.Get() error = %v, wantErr %v", err, tt.wantErr,
+					)
+					return
+				}
+				if len(got) != tt.wantLen {
+					t.Errorf(
+						"MembershipsLevel.Get() got length = %v, want %v", len(got), tt.wantLen,
+					)
+				}
+			},
+		)
 	}
 }
 

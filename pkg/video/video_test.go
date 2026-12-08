@@ -8,10 +8,12 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
+	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -20,7 +22,216 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-func TestVideo_UpdateClearableMetadata(t *testing.T) {
+func TestNewVideo(t *testing.T) {
+	type args struct {
+		opts []Option
+	}
+
+	svc := &youtube.Service{}
+
+	tests := []struct {
+		name string
+		args args
+		want IVideo[youtube.Video]
+	}{
+		{
+			name: "with all options",
+			args: args{
+				opts: []Option{
+					WithIds([]string{"video1", "video2"}),
+					WithAutoLevels(new(true)),
+					WithFile("/path/to/video.mp4"),
+					WithTitle("Test Video"),
+					WithDescription(new("Test description")),
+					WithTags([]string{"tag1", "tag2"}),
+					WithLanguage(new("en")),
+					WithLocale("en_US"),
+					WithLicense("youtube"),
+					WithThumbnail("/path/to/thumb.jpg"),
+					WithRating("like"),
+					WithChart("mostPopular"),
+					WithComments("abuse comment"),
+					WithPlaylistId("playlist123"),
+					WithCategory("22"),
+					WithPrivacy("public"),
+					WithForKids(new(true)),
+					WithEmbeddable(new(true)),
+					WithPublishAt(new("2026-08-18T15:00:00Z")),
+					WithRegionCode("US"),
+					WithReasonId("reason1"),
+					WithSecondaryReasonId("reason2"),
+					WithStabilize(new(true)),
+					WithMaxHeight(1080),
+					WithMaxWidth(1920),
+					WithRecordingDate(new("2026-01-01T00:00:00Z")),
+					WithContainsSyntheticMedia(new(true)),
+					WithNotifySubscribers(new(true)),
+					WithPublicStatsViewable(new(true)),
+					WithHl("en"),
+					WithChannelId("channel123"),
+					WithMaxResults(50),
+					WithOBOCO("owner123"),
+					WithOBOCOC("ownerChannel123"),
+					WithParts([]string{"id", "snippet"}),
+					WithOutput("json"),
+					WithService(svc),
+				},
+			},
+			want: &Video{
+				Service:                svc,
+				Parts:                  []string{"id", "snippet"},
+				Output:                 "json",
+				Ids:                    []string{"video1", "video2"},
+				MaxResults:             50,
+				Hl:                     "en",
+				ChannelId:              "channel123",
+				OBOCO:                  "owner123",
+				AutoLevels:             new(true),
+				File:                   "/path/to/video.mp4",
+				Title:                  "Test Video",
+				Description:            new("Test description"),
+				Tags:                   []string{"tag1", "tag2"},
+				Language:               new("en"),
+				Locale:                 "en_US",
+				License:                "youtube",
+				Thumbnail:              "/path/to/thumb.jpg",
+				Rating:                 "like",
+				Chart:                  "mostPopular",
+				Comments:               "abuse comment",
+				PlaylistId:             "playlist123",
+				CategoryId:             "22",
+				Privacy:                "public",
+				ForKids:                new(true),
+				Embeddable:             new(true),
+				PublishAt:              new("2026-08-18T15:00:00Z"),
+				RegionCode:             "US",
+				ReasonId:               "reason1",
+				SecondaryReasonId:      "reason2",
+				Stabilize:              new(true),
+				MaxHeight:              1080,
+				MaxWidth:               1920,
+				RecordingDate:          new("2026-01-01T00:00:00Z"),
+				ContainsSyntheticMedia: new(true),
+				NotifySubscribers:      new(true),
+				PublicStatsViewable:    new(true),
+				OBOCOC:                 "ownerChannel123",
+			},
+		},
+		{
+			name: "with no options",
+			args: args{
+				opts: []Option{},
+			},
+			want: &Video{Fields: common.Fields{}},
+		},
+		{
+			name: "with nil boolean options",
+			args: args{
+				opts: []Option{
+					WithAutoLevels(nil),
+					WithForKids(nil),
+					WithEmbeddable(nil),
+					WithStabilize(nil),
+					WithContainsSyntheticMedia(nil),
+					WithNotifySubscribers(nil),
+					WithPublicStatsViewable(nil),
+				},
+			},
+			want: &Video{Fields: common.Fields{}},
+		},
+		{
+			name: "with false boolean options",
+			args: args{
+				opts: []Option{
+					WithAutoLevels(new(false)),
+					WithForKids(new(false)),
+					WithEmbeddable(new(false)),
+					WithStabilize(new(false)),
+					WithContainsSyntheticMedia(new(false)),
+					WithNotifySubscribers(new(false)),
+					WithPublicStatsViewable(new(false)),
+				},
+			},
+			want: &Video{
+				Fields:                 common.Fields{},
+				AutoLevels:             new(false),
+				ForKids:                new(false),
+				Embeddable:             new(false),
+				Stabilize:              new(false),
+				ContainsSyntheticMedia: new(false),
+				NotifySubscribers:      new(false),
+				PublicStatsViewable:    new(false),
+			},
+		},
+		{
+			name: "with zero max results",
+			args: args{
+				opts: []Option{
+					WithMaxResults(0),
+				},
+			},
+			want: &Video{
+				MaxResults: math.MaxInt64,
+			},
+		},
+		{
+			name: "with negative max results",
+			args: args{
+				opts: []Option{
+					WithMaxResults(-10),
+				},
+			},
+			want: &Video{
+				MaxResults: 1,
+			},
+		},
+		{
+			name: "with empty string values",
+			args: args{
+				opts: []Option{
+					WithFile(""),
+					WithTitle(""),
+					WithDescription(new("")),
+					WithLanguage(new("")),
+					WithLocale(""),
+					WithLicense(""),
+					WithThumbnail(""),
+					WithRating(""),
+					WithChart(""),
+					WithComments(""),
+					WithPlaylistId(""),
+					WithCategory(""),
+					WithPrivacy(""),
+					WithPublishAt(new("")),
+					WithRecordingDate(new("")),
+					WithRegionCode(""),
+					WithReasonId(""),
+					WithSecondaryReasonId(""),
+					WithOBOCOC(""),
+				},
+			},
+			want: &Video{
+				Fields:        common.Fields{},
+				Description:   new(""),
+				Language:      new(""),
+				PublishAt:     new(""),
+				RecordingDate: new(""),
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := NewVideo(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
+					t.Errorf("%s\nNewVideo() = %v\nwant %v", tt.name, got, tt.want)
+				}
+			},
+		)
+	}
+}
+
+func TestVideo_Update_ClearableMetadata(t *testing.T) {
 	for _, tt := range []struct {
 		name              string
 		input             string
@@ -327,14 +538,6 @@ func TestVideo_List_NilFields(t *testing.T) {
 }
 
 func TestVideo_Insert(t *testing.T) {
-	autoLevelsTrue := true
-	notifySubscribersTrue := true
-	stabilizeTrue := true
-	forKidsTrue := true
-	embeddableTrue := true
-	containsSyntheticMediaTrue := true
-	publicStatsViewableTrue := true
-
 	decodeMultipartVideo := func(t *testing.T, r *http.Request) *youtube.Video {
 		t.Helper()
 		ct := r.Header.Get("Content-Type")
@@ -430,9 +633,9 @@ func TestVideo_Insert(t *testing.T) {
 				WithFile("test_video.mp4"),
 				WithTitle("New Video"),
 				WithPrivacy("public"),
-				WithAutoLevels(&autoLevelsTrue),
-				WithNotifySubscribers(&notifySubscribersTrue),
-				WithStabilize(&stabilizeTrue),
+				WithAutoLevels(new(true)),
+				WithNotifySubscribers(new(true)),
+				WithStabilize(new(true)),
 				WithOBOCO("owner-id"),
 				WithOBOCOC("channel-id"),
 			},
@@ -485,10 +688,10 @@ func TestVideo_Insert(t *testing.T) {
 				WithTitle("Dated Video"),
 				WithPrivacy("private"),
 				WithRecordingDate(new("2024-06-15T10:00:00Z")),
-				WithForKids(&forKidsTrue),
-				WithEmbeddable(&embeddableTrue),
-				WithContainsSyntheticMedia(&containsSyntheticMediaTrue),
-				WithPublicStatsViewable(&publicStatsViewableTrue),
+				WithForKids(new(true)),
+				WithEmbeddable(new(true)),
+				WithContainsSyntheticMedia(new(true)),
+				WithPublicStatsViewable(new(true)),
 			},
 			verify: func(r *http.Request) {
 				if r.Method != "POST" {
@@ -800,9 +1003,6 @@ func TestVideo_Insert_DoesNotReturnEarlyAfterUpload(t *testing.T) {
 }
 
 func TestVideo_Update(t *testing.T) {
-	embeddableTrue := true
-	containsSyntheticMediaTrue := true
-
 	tests := []struct {
 		name        string
 		opts        []Option
@@ -1015,8 +1215,8 @@ func TestVideo_Update(t *testing.T) {
 			name: "update video with embeddable, containsSyntheticMedia, recordingDate",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
-				WithEmbeddable(&embeddableTrue),
-				WithContainsSyntheticMedia(&containsSyntheticMediaTrue),
+				WithEmbeddable(new(true)),
+				WithContainsSyntheticMedia(new(true)),
 				WithRecordingDate(new("2024-01-01T00:00:00Z")),
 				WithMaxResults(1),
 			},
@@ -1091,7 +1291,7 @@ func TestVideo_Update(t *testing.T) {
 	}
 }
 
-func TestVideo_UpdateFalseStatusFields(t *testing.T) {
+func TestVideo_Update_FalseStatusFields(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
 		status string

@@ -4,31 +4,93 @@
 package videoTrainability
 
 import (
-	"bytes"
-	"context"
+	"io"
 	"net/http"
-	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
+	"github.com/eat-pray-ai/yutu/pkg/common"
 	"google.golang.org/api/youtube/v3"
 )
+
+func TestNewVideoTrainability(t *testing.T) {
+	type args struct {
+		opts []Option
+	}
+
+	svc := &youtube.Service{}
+
+	tests := []struct {
+		name string
+		args args
+		want IVideoTrainability[youtube.VideoTrainability]
+	}{
+		{
+			name: "with all options",
+			args: args{
+				opts: []Option{
+					WithVideoId("vid-123"),
+					WithOutput("json"),
+					WithService(svc),
+				},
+			},
+			want: &VideoTrainability{
+				Output:  "json",
+				Service: svc,
+				VideoId: "vid-123",
+			},
+		},
+		{
+			name: "with no options",
+			args: args{
+				opts: []Option{},
+			},
+			want: &VideoTrainability{Fields: common.Fields{}},
+		},
+		{
+			name: "with empty string values",
+			args: args{
+				opts: []Option{
+					WithVideoId(""),
+					WithOutput(""),
+				},
+			},
+			want: &VideoTrainability{
+				Output:  "",
+				VideoId: "",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(
+			tt.name, func(t *testing.T) {
+				if got := NewVideoTrainability(tt.args.opts...); !reflect.DeepEqual(
+					got, tt.want,
+				) {
+					t.Errorf(
+						"%s\nNewVideoTrainability() = %v\nwant %v", tt.name, got, tt.want,
+					)
+				}
+			},
+		)
+	}
+}
 
 func TestVideoTrainability_Get(t *testing.T) {
 	tests := []struct {
 		name        string
-		output      string
+		videoId     string
 		statusCode  int
 		response    string
-		videoId     string
+		wantVideoId string
 		wantErr     bool
 		errContains string
-		wantContain []string
 	}{
 		{
-			name:       "table output format",
-			output:     "table",
+			name:       "get video trainability",
+			videoId:    "vid-123",
 			statusCode: http.StatusOK,
 			response: `{
 				"kind": "youtube#videoTrainability",
@@ -36,104 +98,81 @@ func TestVideoTrainability_Get(t *testing.T) {
 				"videoId": "vid-123",
 				"permitted": ["all"]
 			}`,
-			videoId: "vid-123",
-			wantErr: false,
-			wantContain: []string{
-				"VIDEO ID",
-				"PERMITTED",
-				"vid-123",
-				"all",
-			},
+			wantVideoId: "vid-123",
+			wantErr:     false,
 		},
 		{
-			name:       "json output format",
-			output:     "json",
-			statusCode: http.StatusOK,
-			response: `{
-				"kind": "youtube#videoTrainability",
-				"etag": "test-etag",
-				"videoId": "vid-456",
-				"permitted": ["none"]
-			}`,
-			videoId: "vid-456",
-			wantErr: false,
-			wantContain: []string{
-				`"videoId":"vid-456"`,
-				`"permitted":["none"]`,
-			},
-		},
-		{
-			name:       "yaml output format",
-			output:     "yaml",
-			statusCode: http.StatusOK,
-			response: `{
-				"kind": "youtube#videoTrainability",
-				"etag": "test-etag",
-				"videoId": "vid-789",
-				"permitted": ["partnerA", "partnerB"]
-			}`,
-			videoId: "vid-789",
-			wantErr: false,
-			wantContain: []string{
-				"videoid: vid-789",
-				"partnerA",
-				"partnerB",
-			},
-		},
-		{
-			name:        "api error case",
-			output:      "table",
+			name:        "api error",
+			videoId:     "nonexistent",
 			statusCode:  http.StatusNotFound,
 			response:    `{"error": {"code": 404, "message": "Video not found"}}`,
-			videoId:     "nonexistent",
 			wantErr:     true,
 			errContains: "failed to get video trainability",
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(tt.statusCode)
-				_, _ = w.Write([]byte(tt.response))
-			}))
-			defer server.Close()
+		t.Run(
+			tt.name, func(t *testing.T) {
+				svc := common.NewTestService(
+					t, http.HandlerFunc(
+						func(w http.ResponseWriter, r *http.Request) {
+							if r.URL.Query().Get("id") != tt.videoId {
+								t.Errorf(
+									"expected id=%s, got %s", tt.videoId, r.URL.Query().Get("id"),
+								)
+							}
+							w.Header().Set("Content-Type", "application/json")
+							w.WriteHeader(tt.statusCode)
+							_, _ = w.Write([]byte(tt.response))
+						},
+					),
+				)
 
-			svc, err := youtube.NewService(
-				context.Background(),
-				option.WithEndpoint(server.URL),
-				option.WithHTTPClient(server.Client()),
-			)
-			if err != nil {
-				t.Fatalf("failed to create youtube service: %v", err)
-			}
+				vt := NewVideoTrainability(
+					WithVideoId(tt.videoId),
+					WithService(svc),
+				)
 
+				got, err := vt.Get()
+				if (err != nil) != tt.wantErr {
+					t.Fatalf("VideoTrainability.Get() error = %v, wantErr %v", err, tt.wantErr)
+				}
+				if tt.wantErr {
+					if tt.errContains != "" && !strings.Contains(err.Error(), tt.errContains) {
+						t.Errorf(
+							"VideoTrainability.Get() error = %q, want containing %q",
+							err.Error(), tt.errContains,
+						)
+					}
+					return
+				}
+				if got.VideoId != tt.wantVideoId {
+					t.Errorf(
+						"VideoTrainability.Get() videoId = %q, want %q",
+						got.VideoId, tt.wantVideoId,
+					)
+				}
+			},
+		)
+	}
+}
+
+func TestVideoTrainability_List(t *testing.T) {
+	common.RunListTest(
+		t, `{
+			"kind": "youtube#videoTrainability",
+			"etag": "test-etag",
+			"videoId": "vid-123",
+			"permitted": ["partnerA", "partnerB"]
+		}`,
+		func(svc *youtube.Service, output string) func(io.Writer) error {
 			vt := NewVideoTrainability(
-				WithVideoId(tt.videoId),
-				WithOutput(tt.output),
+				WithVideoId("vid-123"),
+				WithOutput(output),
 				WithService(svc),
 			)
-
-			var buf bytes.Buffer
-			err = vt.List(&buf)
-			if (err != nil) != tt.wantErr {
-				t.Fatalf("Get() error = %v, wantErr %v", err, tt.wantErr)
-			}
-
-			if tt.wantErr {
-				if tt.errContains != "" && !strings.Contains(err.Error(), tt.errContains) {
-					t.Errorf("Get() error = %q, want containing %q", err.Error(), tt.errContains)
-				}
-				return
-			}
-
-			out := buf.String()
-			for _, want := range tt.wantContain {
-				if !strings.Contains(out, want) {
-					t.Errorf("Get() output does not contain %q\noutput:\n%s", want, out)
-				}
-			}
-		})
-	}
+			return vt.List
+		},
+	)
 }

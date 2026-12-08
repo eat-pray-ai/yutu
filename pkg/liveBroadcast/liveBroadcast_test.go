@@ -24,7 +24,6 @@ func TestNewLiveBroadcast(t *testing.T) {
 	}
 
 	svc := &youtube.Service{}
-	mine := true
 
 	tests := []struct {
 		name string
@@ -38,7 +37,7 @@ func TestNewLiveBroadcast(t *testing.T) {
 					WithIds([]string{"broadcast1", "broadcast2"}),
 					WithTitle("Test Broadcast"),
 					WithDescription(new("A test broadcast")),
-					WithMine(&mine),
+					WithMine(new(true)),
 					WithBroadcastStatus("active"),
 					WithBroadcastType("event"),
 					WithPrivacyStatus("public"),
@@ -66,7 +65,7 @@ func TestNewLiveBroadcast(t *testing.T) {
 				OBOCO:                "owner123",
 				Title:                "Test Broadcast",
 				Description:          new("A test broadcast"),
-				Mine:                 &mine,
+				Mine:                 new(true),
 				BroadcastStatus:      "active",
 				BroadcastType:        "event",
 				PrivacyStatus:        "public",
@@ -86,6 +85,27 @@ func TestNewLiveBroadcast(t *testing.T) {
 				opts: []Option{},
 			},
 			want: &LiveBroadcast{Fields: common.Fields{}},
+		},
+		{
+			name: "with nil boolean options",
+			args: args{
+				opts: []Option{
+					WithMine(nil),
+				},
+			},
+			want: &LiveBroadcast{Fields: common.Fields{}},
+		},
+		{
+			name: "with false boolean options",
+			args: args{
+				opts: []Option{
+					WithMine(new(false)),
+				},
+			},
+			want: &LiveBroadcast{
+				Fields: common.Fields{},
+				Mine:   new(false),
+			},
 		},
 		{
 			name: "with zero max results",
@@ -195,13 +215,10 @@ func TestLiveBroadcast_Get(t *testing.T) {
 		},
 		{
 			name: "get live broadcasts with mine",
-			opts: func() []Option {
-				mine := true
-				return []Option{
-					WithMine(&mine),
-					WithMaxResults(1),
-				}
-			}(),
+			opts: []Option{
+				WithMine(new(true)),
+				WithMaxResults(1),
+			},
 			verify: func(r *http.Request) {
 				q := r.URL.Query()
 				if q.Get("mine") != "true" {
@@ -285,10 +302,9 @@ func TestLiveBroadcast_Get(t *testing.T) {
 func TestLiveBroadcast_Get_Pagination(t *testing.T) {
 	svc := common.NewTestService(t, common.PaginationHandler("broadcast"))
 
-	mine := true
 	b := NewLiveBroadcast(
 		WithService(svc),
-		WithMine(&mine),
+		WithMine(new(true)),
 		WithMaxResults(22),
 	)
 	got, err := b.Get()
@@ -317,13 +333,12 @@ func TestLiveBroadcast_List(t *testing.T) {
 		]
 	}`
 
-	mine := true
 	common.RunListTest(
 		t, mockResponse,
 		func(svc *youtube.Service, output string) func(io.Writer) error {
 			b := NewLiveBroadcast(
 				WithService(svc),
-				WithMine(&mine),
+				WithMine(new(true)),
 				WithOutput(output),
 				WithMaxResults(1),
 			)

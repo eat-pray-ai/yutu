@@ -19,8 +19,6 @@ func TestNewChannelSection(t *testing.T) {
 		opts []Option
 	}
 
-	mineTrue := true
-	mineFalse := false
 	svc := &youtube.Service{}
 
 	tests := []struct {
@@ -35,7 +33,7 @@ func TestNewChannelSection(t *testing.T) {
 					WithIds([]string{"section1", "section2"}),
 					WithChannelId("channel123"),
 					WithHl("en"),
-					WithMine(&mineTrue),
+					WithMine(new(true)),
 					WithOBOCO("owner123"),
 					WithService(svc),
 				},
@@ -46,7 +44,7 @@ func TestNewChannelSection(t *testing.T) {
 				ChannelId: "channel123",
 				Hl:        "en",
 				OBOCO:     "owner123",
-				Mine:      &mineTrue,
+				Mine:      new(true),
 			},
 		},
 		{
@@ -69,12 +67,12 @@ func TestNewChannelSection(t *testing.T) {
 			name: "with false boolean options",
 			args: args{
 				opts: []Option{
-					WithMine(&mineFalse),
+					WithMine(new(false)),
 				},
 			},
 			want: &ChannelSection{
 				Fields: common.Fields{},
-				Mine:   &mineFalse,
+				Mine:   new(false),
 			},
 		},
 		{
@@ -169,10 +167,7 @@ func TestChannelSection_Get(t *testing.T) {
 		{
 			name: "get channel sections mine",
 			opts: []Option{
-				func(cs *ChannelSection) {
-					b := true
-					cs.Mine = &b
-				},
+				WithMine(new(true)),
 			},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("mine") != "true" {

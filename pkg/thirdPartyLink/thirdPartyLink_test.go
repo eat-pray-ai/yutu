@@ -58,6 +58,25 @@ func TestNewThirdPartyLink(t *testing.T) {
 			want: &ThirdPartyLink{Fields: common.Fields{}},
 		},
 		{
+			name: "with empty string values",
+			args: args{
+				opts: []Option{
+					WithLinkingToken(""),
+					WithType(""),
+					WithLinkStatus(""),
+					WithExternalChannelId(""),
+					WithOutput(""),
+				},
+			},
+			want: &ThirdPartyLink{
+				Output:            "",
+				LinkingToken:      "",
+				Type:              "",
+				LinkStatus:        "",
+				ExternalChannelId: "",
+			},
+		},
+		{
 			name: "with partial options",
 			args: args{
 				opts: []Option{
