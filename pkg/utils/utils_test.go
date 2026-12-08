@@ -513,3 +513,77 @@ func TestDecodeInlineJSON(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveCredential(t *testing.T) {
+	newCmd := func(val string, changed bool) *cobra.Command {
+		c := &cobra.Command{}
+		c.Flags().String("credential", "client_secret.json", "")
+		if changed {
+			_ = c.Flags().Set("credential", val)
+		}
+		return c
+	}
+
+	t.Run("prefers ConfigDir over CWD and falls back to CWD", func(t *testing.T) {
+		xdg := t.TempDir()
+		cwdDir := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
+		t.Setenv("YUTU_CREDENTIAL", "")
+		t.Chdir(cwdDir)
+
+		cfgDir := filepath.Join(xdg, "yutu")
+		wantCfg := filepath.Join(cfgDir, "client_secret.json")
+		got, err := ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		if err != nil || got != wantCfg {
+			t.Fatalf("neither exists: got (%q, %v), want (%q, nil)", got, err, wantCfg)
+		}
+
+		cwdFile := filepath.Join(cwdDir, "client_secret.json")
+		if err := os.WriteFile(cwdFile, []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err = ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		if err != nil || got != cwdFile {
+			t.Fatalf("only CWD: got (%q, %v), want (%q, nil)", got, err, cwdFile)
+		}
+
+		if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(wantCfg, []byte(`{}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, err = ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		if err != nil || got != wantCfg {
+			t.Fatalf("both exist: got (%q, %v), want (%q, nil)", got, err, wantCfg)
+		}
+	})
+
+	t.Run("inline JSON and base64 JSON stay intact; non-JSON base64-like path becomes abs", func(t *testing.T) {
+		rawJSON := `{"client_id":"test"}`
+		b64JSON := base64.StdEncoding.EncodeToString([]byte(rawJSON))
+
+		got, err := ResolveCredential(newCmd(rawJSON, true), "credential", "YUTU_CREDENTIAL", rawJSON)
+		if err != nil || got != rawJSON {
+			t.Fatalf("inline JSON: got (%q, %v), want (%q, nil)", got, err, rawJSON)
+		}
+
+		got, err = ResolveCredential(newCmd(b64JSON, true), "credential", "YUTU_CREDENTIAL", b64JSON)
+		if err != nil || got != b64JSON {
+			t.Fatalf("base64 JSON: got (%q, %v), want (%q, nil)", got, err, b64JSON)
+		}
+
+		// "cred/abc" is valid base64 (len 8) but not JSON; must resolve as a file path.
+		got, err = ResolveCredential(newCmd("cred/abc", true), "credential", "YUTU_CREDENTIAL", "cred/abc")
+		wantAbs, _ := filepath.Abs("cred/abc")
+		if err != nil || got != wantAbs {
+			t.Fatalf("base64-like path: got (%q, %v), want (%q, nil)", got, err, wantAbs)
+		}
+
+		rawTok := "ya29.pre-obtained-token"
+		got, err = ResolveCredential(newCmd(rawTok, true), "credential", "YUTU_CREDENTIAL", rawTok)
+		if err != nil || got != rawTok {
+			t.Fatalf("raw access token: got (%q, %v), want (%q, nil)", got, err, rawTok)
+		}
+	})
+}

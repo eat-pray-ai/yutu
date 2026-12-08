@@ -5,7 +5,6 @@ package utils
 
 import (
 	"bufio"
-	"cmp"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json/jsontext"
@@ -83,9 +82,8 @@ func GetFileName(file string) string {
 	return fileName
 }
 
-func IsJson(s string) bool {
-	var js jsontext.Value
-	return json.Unmarshal([]byte(s), &js) == nil
+func IsJson[T ~string | ~[]byte](v T) bool {
+	return jsontext.Value(v).IsValid()
 }
 
 func OptIfChanged[R any, T any, Opt ~func(*R)](
@@ -108,30 +106,55 @@ func ResolveFSPath(rootDir, raw string) (absPath, relPath string) {
 }
 
 func DecodeInlineJSON(raw string) (string, error) {
-	if b, err := base64.StdEncoding.DecodeString(raw); err == nil {
+	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && IsJson(b) {
 		return string(b), nil
-	} else if IsJson(raw) {
-		return raw, nil
-	} else {
-		return "", err
 	}
+	if IsJson(raw) {
+		return raw, nil
+	}
+	return "", errors.New("invalid inline JSON or base64 JSON")
+}
+
+func ConfigDir() string {
+	if xdg := strings.TrimSpace(os.Getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(filepath.Clean(xdg), "yutu")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		return filepath.Join(home, ".config", "yutu")
+	}
+	return "."
 }
 
 func ResolveCredential(c *cobra.Command, flag, env, value string) (string, error) {
 	if !c.Flags().Changed(flag) {
-		value = cmp.Or(os.Getenv(env), value)
+		if envVal := os.Getenv(env); envVal != "" {
+			value = envVal
+		} else if value != "" {
+			cfgPath := filepath.Join(ConfigDir(), value)
+			if info, err := os.Stat(cfgPath); err == nil && !info.IsDir() {
+				return cfgPath, nil
+			}
+			if abs, err := filepath.Abs(value); err == nil {
+				if info, err := os.Stat(abs); err == nil && !info.IsDir() {
+					return abs, nil
+				}
+			}
+			return cfgPath, nil
+		}
 	}
 	if strings.TrimSpace(value) == "" {
 		return "", nil
 	}
-	// Keep inline values intact; make paths independent of the Agent's cwd.
-	if jsontext.Value(value).IsValid() {
+	if IsJson(value) {
 		return value, nil
 	}
-	if _, err := base64.StdEncoding.DecodeString(value); err == nil {
+	if b, err := base64.StdEncoding.DecodeString(value); err == nil && IsJson(b) {
 		return value, nil
 	}
-	return filepath.Abs(value)
+	if _, err := os.Stat(value); err == nil || strings.HasSuffix(value, ".json") || strings.ContainsAny(value, `/\`) {
+		return filepath.Abs(value)
+	}
+	return value, nil
 }
 
 func ExtractHl(uri string) string {
