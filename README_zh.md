@@ -70,7 +70,7 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 ❯ yutu auth --credential client_secret.json
 ```
 
-浏览器窗口将打开，要求您授权访问您的 YouTube 账户。授权后，将生成一个令牌并保存到 `youtube.token.json`。
+浏览器窗口将打开，要求您授权访问您的 YouTube 账户。授权后，将生成一个令牌并保存到 `~/.config/yutu/youtube.token.json`。
 
 ```json
 {
@@ -82,7 +82,7 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 }
 ```
 
-默认情况下，`yutu` 将从当前目录读取 `client_secret.json` 和 `youtube.token.json`，`--credential/-c` 和 `--cacheToken/-t` 标志仅在 `auth` 子命令中可用。要在所有子命令中修改默认路径，请设置这些环境变量：
+默认情况下，`yutu` 会从 `~/.config/yutu` 读取 `client_secret.json` 和 `youtube.token.json`（回退到当前目录），`--credential/-c` 和 `--cacheToken/-t` 标志仅在 `auth` 和 `mcp setup` 子命令中可用。要在所有子命令中修改默认配置，请设置这些环境变量：
 
 ```shell
 ❯ export YUTU_CREDENTIAL=client_secret.json
@@ -93,12 +93,12 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 
 ### 全局环境变量
 
-| 变量               | 描述                                       | 默认值               |
-| ------------------ | ------------------------------------------ | -------------------- |
-| `YUTU_CREDENTIAL`  | OAuth 客户端密钥的路径、Base64 或 JSON     | `client_secret.json` |
-| `YUTU_CACHE_TOKEN` | 缓存的 OAuth 令牌的路径、Base64 或 JSON    | `youtube.token.json` |
-| `YUTU_ROOT`        | 文件解析的根目录                           | 当前工作目录         |
-| `YUTU_LOG_LEVEL`   | 日志级别：`DEBUG`、`INFO`、`WARN`、`ERROR` | `INFO`               |
+| 变量               | 描述                                       | 默认值                              |
+| ------------------ | ------------------------------------------ | ----------------------------------- |
+| `YUTU_CREDENTIAL`  | OAuth 客户端密钥的路径、Base64 或 JSON     | `~/.config/yutu/client_secret.json` |
+| `YUTU_CACHE_TOKEN` | OAuth 令牌的路径、Base64、JSON 或访问令牌  | `~/.config/yutu/youtube.token.json` |
+| `YUTU_ROOT`        | 文件解析的根目录                           | 当前工作目录                        |
+| `YUTU_LOG_LEVEL`   | 日志级别：`DEBUG`、`INFO`、`WARN`、`ERROR` | `INFO`                              |
 
 ## 安装
 
@@ -279,8 +279,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 yutu is a CLI, MCP server, and AI Agent that automates your YouTube workflows from the terminal or any AI Agent.
 
 Environment variables:
-  YUTU_CREDENTIAL    Path/Base64/JSON of OAuth client secret (default: client_secret.json)
-  YUTU_CACHE_TOKEN   Path/Base64/JSON of cached OAuth token (default: youtube.token.json)
+  YUTU_CREDENTIAL    Path/Base64/JSON of OAuth client secret (default: ~/.config/yutu/client_secret.json)
+  YUTU_CACHE_TOKEN   Path/Base64/JSON/access token of OAuth token (default: ~/.config/yutu/youtube.token.json)
   YUTU_ROOT          Root directory for file resolution (default: current working directory)
   YUTU_LOG_LEVEL     Log level: DEBUG, INFO, WARN, ERROR (default: INFO)
 
