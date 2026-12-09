@@ -37,7 +37,7 @@ const (
   yutu mcp setup -a agy -c client_secret.json -t youtube.token.json`
 	agentsUsage     = "Comma-separated AI Agents: claude,opencode,pi,codex,agy"
 	credentialUsage = "Path/Base64/JSON of OAuth client secret"
-	cacheTokenUsage = "Path/Base64/JSON/access token of OAuth token"
+	mcpTokenUsage   = "Path/Base64/JSON/access token of OAuth token"
 )
 
 var agentNames = []string{"claude", "opencode", "pi", "codex", "agy"}
@@ -109,13 +109,13 @@ func init() {
 type setupOpts struct {
 	agents     []string
 	credential string
-	cacheToken string
+	token      string
 }
 
 func (o *setupOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&o.agents, "agents", "a", nil, agentsUsage)
 	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, credentialUsage)
-	c.Flags().StringVarP(&o.cacheToken, "cacheToken", "t", auth.DefaultTokenFile, cacheTokenUsage)
+	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, mcpTokenUsage)
 	_ = c.MarkFlagRequired("agents")
 }
 
@@ -124,8 +124,8 @@ func (o *setupOpts) buildAgentArgs(agent string) []string {
 	if o.credential != "" {
 		env = append(env, "--env", "YUTU_CREDENTIAL="+o.credential)
 	}
-	if o.cacheToken != "" {
-		env = append(env, "--env", "YUTU_CACHE_TOKEN="+o.cacheToken)
+	if o.token != "" {
+		env = append(env, "--env", "YUTU_TOKEN="+o.token)
 	}
 
 	args := []string{"mcp", "add"}
@@ -159,7 +159,7 @@ func newSetupCmd() *cobra.Command {
 			var err error
 			opts.credential, err = utils.ResolveCredential(c, "credential", "YUTU_CREDENTIAL", opts.credential)
 			errs = errors.Join(errs, err)
-			opts.cacheToken, err = utils.ResolveCredential(c, "cacheToken", "YUTU_CACHE_TOKEN", opts.cacheToken)
+			opts.token, err = utils.ResolveCredential(c, "token", "YUTU_TOKEN", opts.token)
 			errs = errors.Join(errs, err)
 			return errs
 		},

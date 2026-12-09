@@ -50,7 +50,7 @@
           "isRequired": true,
           "format": "string",
           "isSecret": true,
-          "name": "YUTU_CACHE_TOKEN"
+          "name": "YUTU_TOKEN"
         },
         {
           "description": "Log level",
@@ -111,7 +111,7 @@
           "isRequired": true,
           "format": "string",
           "isSecret": true,
-          "name": "YUTU_CACHE_TOKEN"
+          "name": "YUTU_TOKEN"
         },
         {
           "description": "Log level",

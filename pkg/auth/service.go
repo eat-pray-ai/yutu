@@ -36,7 +36,7 @@ const (
 
 type svc struct {
 	Credential   string `yaml:"credential" json:"credential"`
-	CacheToken   string `yaml:"cache_token" json:"cache_token"`
+	Token        string `yaml:"token" json:"token"`
 	accessToken  string
 	credFile     string
 	tokenFile    string
@@ -241,13 +241,13 @@ func WithCredential(cred string, fsys fs.FS) Option {
 	}
 }
 
-func WithCacheToken(token string, fsys fs.FS) Option {
+func WithToken(token string, fsys fs.FS) Option {
 	return func(s *svc) {
-		explicit := cmp.Or(token, os.Getenv("YUTU_CACHE_TOKEN"))
+		explicit := cmp.Or(token, os.Getenv("YUTU_TOKEN"))
 		content, filePath, err := loadAuthInput(explicit, DefaultTokenFile, fsys)
 		s.tokenFile = filePath
 		if err == nil {
-			s.CacheToken = content
+			s.Token = content
 			return
 		}
 		if errors.Is(err, os.ErrNotExist) {

@@ -95,7 +95,7 @@ func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 	// File-based auth path (CLI / stdio mode).
 	svc, err := auth.NewY2BService(
 		auth.WithCredential("", pkg.Root.FS()),
-		auth.WithCacheToken("", pkg.Root.FS()),
+		auth.WithToken("", pkg.Root.FS()),
 		auth.WithRedirectURL(DefaultRedirectURL),
 	).GetService()
 	if err != nil {

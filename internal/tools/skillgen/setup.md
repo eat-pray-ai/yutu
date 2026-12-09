@@ -66,11 +66,11 @@ npx skills add eat-pray-ai/yutu --skill youtube-automation
 
 ## Environment Variables
 
-| Variable           | Description                                        | Default                             |
-| ------------------ | -------------------------------------------------- | ----------------------------------- |
-| `YUTU_CREDENTIAL`  | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
-| `YUTU_CACHE_TOKEN` | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
-| `YUTU_ROOT`        | Root directory for file resolution                 | Current working directory           |
-| `YUTU_LOG_LEVEL`   | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
+| Variable          | Description                                        | Default                             |
+| ----------------- | -------------------------------------------------- | ----------------------------------- |
+| `YUTU_CREDENTIAL` | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
+| `YUTU_TOKEN`      | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
+| `YUTU_ROOT`       | Root directory for file resolution                 | Current working directory           |
+| `YUTU_LOG_LEVEL`  | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
 
 For more details, see the [README](https://github.com/eat-pray-ai/yutu#readme).

@@ -84,7 +84,7 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 	}
 
 	authedToken := &oauth2.Token{}
-	tokenErr := json.Unmarshal([]byte(s.CacheToken), authedToken)
+	tokenErr := json.Unmarshal([]byte(s.Token), authedToken)
 	if tokenErr == nil && authedToken.Valid() {
 		if s.initErr != nil || s.Credential == "" {
 			return oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(authedToken)), nil
@@ -106,7 +106,7 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 	}
 	if tokenErr != nil {
 		if !s.interactive {
-			if s.CacheToken == "" {
+			if s.Token == "" {
 				return nil, ErrAuthRequired
 			}
 			return nil, fmt.Errorf("%w: %w", ErrAuthRequired, tokenErr)

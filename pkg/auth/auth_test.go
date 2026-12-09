@@ -145,7 +145,7 @@ func TestSvc_GetService(t *testing.T) {
 	t.Run("valid cached token", func(t *testing.T) {
 		s := NewY2BService(
 			WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
-			WithCacheToken(
+			WithToken(
 				`{"access_token":"cached-token","token_type":"Bearer","expiry":"`+expiry+`"}`,
 				os.DirFS("."),
 			),
@@ -179,7 +179,7 @@ func TestSvc_GetService(t *testing.T) {
 
 	for _, tt := range directTokenTests {
 		t.Run(tt.name, func(t *testing.T) {
-			t.Setenv("YUTU_CACHE_TOKEN", tt.envVal)
+			t.Setenv("YUTU_TOKEN", tt.envVal)
 
 			var gotAuth string
 			srv := newTestHTTPServer(t, func(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +191,7 @@ func TestSvc_GetService(t *testing.T) {
 			s := NewY2BService(
 				WithContext(t.Context()),
 				WithCredential("invalid-or-missing-credential", os.DirFS(".")),
-				WithCacheToken("", os.DirFS(".")),
+				WithToken("", os.DirFS(".")),
 			)
 
 			service, err := s.GetService()
@@ -214,7 +214,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 	tests := []struct {
 		name        string
 		opts        []Option
-		cacheToken  string
+		token       string
 		wantErr     error
 		wantWrapped bool
 		errContains string
@@ -223,7 +223,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 			name: "invalid cached token without token file",
 			opts: []Option{
 				WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
-				WithCacheToken(
+				WithToken(
 					`{"access_token":"expired-token","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`,
 					os.DirFS("."),
 				),
@@ -244,7 +244,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 				WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
 				WithInteractive(false),
 			},
-			cacheToken:  "{bad-json",
+			token:       "{bad-json",
 			wantErr:     ErrAuthRequired,
 			wantWrapped: true,
 		},
@@ -252,7 +252,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 			name: "non-interactive expired unrefreshable token returns ErrAuthRequired",
 			opts: []Option{
 				WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
-				WithCacheToken(
+				WithToken(
 					`{"access_token":"expired","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`,
 					os.DirFS("."),
 				),
@@ -265,8 +265,8 @@ func TestSvc_RefreshClient(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := NewY2BService(tt.opts...).(*svc)
-			if tt.cacheToken != "" {
-				s.CacheToken = tt.cacheToken
+			if tt.token != "" {
+				s.Token = tt.token
 			}
 
 			_, err := s.refreshClient()
@@ -324,7 +324,7 @@ func TestWithCredential(t *testing.T) {
 	}
 }
 
-func TestWithCacheToken(t *testing.T) {
+func TestWithToken(t *testing.T) {
 	tests := []struct {
 		name   string
 		envVal string
@@ -352,11 +352,11 @@ func TestWithCacheToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.envVal != "" {
-				t.Setenv("YUTU_CACHE_TOKEN", tt.envVal)
+				t.Setenv("YUTU_TOKEN", tt.envVal)
 			}
-			s := NewY2BService(WithCacheToken(tt.input, os.DirFS("."))).(*svc)
-			if s.CacheToken != tt.want {
-				t.Errorf("CacheToken = %q, want %q", s.CacheToken, tt.want)
+			s := NewY2BService(WithToken(tt.input, os.DirFS("."))).(*svc)
+			if s.Token != tt.want {
+				t.Errorf("Token = %q, want %q", s.Token, tt.want)
 			}
 		})
 	}

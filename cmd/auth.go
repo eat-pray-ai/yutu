@@ -19,7 +19,7 @@ const (
 	authShort    = "Authenticate with YouTube APIs"
 	authLong     = "Authenticate with YouTube APIs to access and manage YouTube resources."
 	credUsage    = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
-	cacheUsage   = "Path to token cache file, Base64, JSON, or access token (env: YUTU_CACHE_TOKEN)"
+	tokenUsage   = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
 	browserUsage = "Open browser automatically"
 )
 
@@ -29,7 +29,7 @@ func init() {
 
 type authOpts struct {
 	credential string
-	cacheToken string
+	token      string
 	browser    bool
 }
 
@@ -38,7 +38,7 @@ func (o *authOpts) bindFlags(c *cobra.Command) {
 		&o.credential, "credential", "c", auth.DefaultCredentialFile, credUsage,
 	)
 	c.Flags().StringVarP(
-		&o.cacheToken, "cacheToken", "t", auth.DefaultTokenFile, cacheUsage,
+		&o.token, "token", "t", auth.DefaultTokenFile, tokenUsage,
 	)
 	c.Flags().BoolVarP(&o.browser, "browser", "b", true, browserUsage)
 }
@@ -54,7 +54,7 @@ func newAuthCmd() *cobra.Command {
 			var err error
 			opts.credential, err = utils.ResolveCredential(c, "credential", "YUTU_CREDENTIAL", opts.credential)
 			errs = errors.Join(errs, err)
-			opts.cacheToken, err = utils.ResolveCredential(c, "cacheToken", "YUTU_CACHE_TOKEN", opts.cacheToken)
+			opts.token, err = utils.ResolveCredential(c, "token", "YUTU_TOKEN", opts.token)
 			errs = errors.Join(errs, err)
 			return errs
 		},
@@ -62,7 +62,7 @@ func newAuthCmd() *cobra.Command {
 			if _, err := auth.NewY2BService(
 				auth.WithContext(c.Context()),
 				auth.WithCredential(opts.credential, pkg.Root.FS()),
-				auth.WithCacheToken(opts.cacheToken, pkg.Root.FS()),
+				auth.WithToken(opts.token, pkg.Root.FS()),
 				auth.WithRedirectURL(common.DefaultRedirectURL),
 				auth.WithBrowser(opts.browser),
 				auth.WithSaveCredential(true),

@@ -33,7 +33,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
 		t.Setenv("YUTU_CREDENTIAL", "")
-		t.Setenv("YUTU_CACHE_TOKEN", "")
+		t.Setenv("YUTU_TOKEN", "")
 		cfgDir := filepath.Join(xdg, "yutu")
 
 		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
@@ -50,7 +50,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 
 		s := NewY2BService(
 			WithCredential("", cwdFS),
-			WithCacheToken("", cwdFS),
+			WithToken("", cwdFS),
 		).(*svc)
 
 		if s.initErr != nil {
@@ -59,8 +59,8 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		if s.Credential != cfgCred {
 			t.Errorf("Credential = %q, want %q", s.Credential, cfgCred)
 		}
-		if s.CacheToken != cfgToken {
-			t.Errorf("CacheToken = %q, want %q", s.CacheToken, cfgToken)
+		if s.Token != cfgToken {
+			t.Errorf("Token = %q, want %q", s.Token, cfgToken)
 		}
 		if s.tokenFile != filepath.Join(cfgDir, DefaultTokenFile) {
 			t.Errorf("tokenFile = %q, want %q", s.tokenFile, filepath.Join(cfgDir, DefaultTokenFile))
@@ -70,7 +70,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 	t.Run("falls back to CWD when ConfigDir is empty", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 		t.Setenv("YUTU_CREDENTIAL", "")
-		t.Setenv("YUTU_CACHE_TOKEN", "")
+		t.Setenv("YUTU_TOKEN", "")
 
 		cwdFS := fstest.MapFS{
 			DefaultCredentialFile: &fstest.MapFile{Data: []byte(cwdCred)},
@@ -79,7 +79,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 
 		s := NewY2BService(
 			WithCredential("", cwdFS),
-			WithCacheToken("", cwdFS),
+			WithToken("", cwdFS),
 		).(*svc)
 
 		if s.initErr != nil {
@@ -88,8 +88,8 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		if s.Credential != cwdCred {
 			t.Errorf("Credential = %q, want %q", s.Credential, cwdCred)
 		}
-		if s.CacheToken != cwdToken {
-			t.Errorf("CacheToken = %q, want %q", s.CacheToken, cwdToken)
+		if s.Token != cwdToken {
+			t.Errorf("Token = %q, want %q", s.Token, cwdToken)
 		}
 	})
 
@@ -97,10 +97,10 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
 		t.Setenv("YUTU_CREDENTIAL", "")
-		t.Setenv("YUTU_CACHE_TOKEN", "")
+		t.Setenv("YUTU_TOKEN", "")
 		cfgDir := filepath.Join(xdg, "yutu")
 
-		s := NewY2BService(WithCacheToken("", fstest.MapFS{})).(*svc)
+		s := NewY2BService(WithToken("", fstest.MapFS{})).(*svc)
 
 		wantPath := filepath.Join(cfgDir, DefaultTokenFile)
 		if s.tokenFile != wantPath {
@@ -130,9 +130,9 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 			t.Errorf("saved AccessToken = %q, want fresh-token", saved.AccessToken)
 		}
 
-		s2 := NewY2BService(WithCacheToken("", fstest.MapFS{})).(*svc)
-		if !bytes.Contains([]byte(s2.CacheToken), []byte("fresh-token")) {
-			t.Errorf("reloaded CacheToken = %q, want to contain fresh-token", s2.CacheToken)
+		s2 := NewY2BService(WithToken("", fstest.MapFS{})).(*svc)
+		if !bytes.Contains([]byte(s2.Token), []byte("fresh-token")) {
+			t.Errorf("reloaded Token = %q, want to contain fresh-token", s2.Token)
 		}
 	})
 
@@ -143,7 +143,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		envCred := `{"client_id":"from-env"}`
 		envToken := `{"access_token":"token-from-env"}`
 		t.Setenv("YUTU_CREDENTIAL", envCred)
-		t.Setenv("YUTU_CACHE_TOKEN", envToken)
+		t.Setenv("YUTU_TOKEN", envToken)
 
 		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
 			t.Fatalf("write config cred: %v", err)
@@ -154,14 +154,14 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 
 		s := NewY2BService(
 			WithCredential("", fstest.MapFS{}),
-			WithCacheToken("", fstest.MapFS{}),
+			WithToken("", fstest.MapFS{}),
 		).(*svc)
 
 		if s.Credential != envCred {
 			t.Errorf("Credential = %q, want %q", s.Credential, envCred)
 		}
-		if s.CacheToken != envToken {
-			t.Errorf("CacheToken = %q, want %q", s.CacheToken, envToken)
+		if s.Token != envToken {
+			t.Errorf("Token = %q, want %q", s.Token, envToken)
 		}
 	})
 
@@ -185,7 +185,7 @@ func TestSvc_SaveCredential(t *testing.T) {
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
 	t.Setenv("YUTU_CREDENTIAL", "")
-	t.Setenv("YUTU_CACHE_TOKEN", "")
+	t.Setenv("YUTU_TOKEN", "")
 	keyring.MockInit()
 
 	cred := validCredentialJSON("http://localhost:8216")
@@ -195,7 +195,7 @@ func TestSvc_SaveCredential(t *testing.T) {
 	s := NewY2BService(
 		WithContext(t.Context()),
 		WithCredential(cred, fstest.MapFS{}),
-		WithCacheToken(tok, fstest.MapFS{}),
+		WithToken(tok, fstest.MapFS{}),
 		WithSaveCredential(true),
 	)
 	if _, err := s.GetService(); err != nil {

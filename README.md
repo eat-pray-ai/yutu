@@ -83,16 +83,16 @@ An account on [Google Cloud Platform](https://console.cloud.google.com/) is requ
    }
    ```
 
-By default, `yutu` reads `client_secret.json` and `youtube.token.json` from `~/.config/yutu` (falling back to the current directory); `--credential/-c` and `--cacheToken/-t` flags are available only in `auth` and `mcp setup` subcommands. To modify the default in all subcommands, set these environment variables.
+By default, `yutu` reads `client_secret.json` and `youtube.token.json` from `~/.config/yutu` (falling back to the current directory); `--credential/-c` and `--token/-t` flags are available only in `auth` and `mcp setup` subcommands. To modify the default in all subcommands, set these environment variables.
 
 ### Global Environment Variables
 
-| Variable           | Description                                        | Default                             |
-| ------------------ | -------------------------------------------------- | ----------------------------------- |
-| `YUTU_CREDENTIAL`  | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
-| `YUTU_CACHE_TOKEN` | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
-| `YUTU_ROOT`        | Root directory for file resolution                 | Current working directory           |
-| `YUTU_LOG_LEVEL`   | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
+| Variable          | Description                                        | Default                             |
+| ----------------- | -------------------------------------------------- | ----------------------------------- |
+| `YUTU_CREDENTIAL` | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
+| `YUTU_TOKEN`      | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
+| `YUTU_ROOT`       | Root directory for file resolution                 | Current working directory           |
+| `YUTU_LOG_LEVEL`  | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
 
 ## Installation
 
@@ -251,7 +251,7 @@ Setup yutu MCP for one or more selected AI Agents:
 ```shell
 ❯ yutu mcp setup --agents claude,opencode,pi,codex \
   --credential /absolute/path/to/client_secret.json \
-  --cacheToken /absolute/path/to/youtube.token.json
+  --token /absolute/path/to/youtube.token.json
 ```
 
 `--agents` is required. Credential/token flags accept Path/Base64/JSON; omitted flags use the corresponding environment variable or default file path. Relative paths are converted to absolute paths. Prefer file paths to avoid copying inline secrets into Agent settings.
@@ -274,7 +274,7 @@ yutu is a CLI, MCP server, and AI Agent that automates your YouTube workflows fr
 
 Environment variables:
   YUTU_CREDENTIAL    Path/Base64/JSON of OAuth client secret (default: ~/.config/yutu/client_secret.json)
-  YUTU_CACHE_TOKEN   Path/Base64/JSON/access token of OAuth token (default: ~/.config/yutu/youtube.token.json)
+  YUTU_TOKEN         Path/Base64/JSON/access token of OAuth token (default: ~/.config/yutu/youtube.token.json)
   YUTU_ROOT          Root directory for file resolution (default: current working directory)
   YUTU_LOG_LEVEL     Log level: DEBUG, INFO, WARN, ERROR (default: INFO)
 

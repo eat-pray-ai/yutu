@@ -18,7 +18,7 @@ const (
 	credFile   = "client_secret.json"
 	tokenFile  = "youtube.token.json"
 	credential = `{"client_id":"test"}`
-	cacheToken = `{"access_token":"test"}`
+	token      = `{"access_token":"test"}`
 	credB64    = "eyJjbGllbnRfaWQiOiJ0ZXN0In0="
 	tokenB64   = "eyJhY2Nlc3NfdG9rZW4iOiJ0ZXN0In0="
 )
@@ -30,7 +30,7 @@ func TestNewY2BService(t *testing.T) {
 	mockFS := fstest.MapFS{
 		rootDir:   &fstest.MapFile{Mode: fs.ModeDir},
 		credFile:  &fstest.MapFile{Data: []byte(credential)},
-		tokenFile: &fstest.MapFile{Data: []byte(cacheToken)},
+		tokenFile: &fstest.MapFile{Data: []byte(token)},
 	}
 	reader := strings.NewReader("in")
 	writer := &bytes.Buffer{}
@@ -50,13 +50,13 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{
 					WithContext(t.Context()),
 					WithCredential(credential, mockFS),
-					WithCacheToken(cacheToken, mockFS),
+					WithToken(token, mockFS),
 					WithIO(reader, writer),
 				},
 			},
 			want: &svc{
 				Credential:  credential,
-				CacheToken:  cacheToken,
+				Token:       token,
 				credFile:    credFile,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
@@ -72,13 +72,13 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{
 					WithContext(t.Context()),
 					WithCredential(credB64, mockFS),
-					WithCacheToken(tokenB64, mockFS),
+					WithToken(tokenB64, mockFS),
 					WithIO(reader, writer),
 				},
 			},
 			want: &svc{
 				Credential:  credential,
-				CacheToken:  cacheToken,
+				Token:       token,
 				credFile:    credFile,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
@@ -94,13 +94,13 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{
 					WithContext(t.Context()),
 					WithCredential(absCred, mockFS),
-					WithCacheToken(absToken, mockFS),
+					WithToken(absToken, mockFS),
 					WithIO(reader, writer),
 				},
 			},
 			want: &svc{
 				Credential:  credential,
-				CacheToken:  cacheToken,
+				Token:       token,
 				credFile:    absCred,
 				tokenFile:   absToken,
 				timeout:     defaultCallbackTimeout,
