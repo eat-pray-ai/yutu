@@ -4,139 +4,26 @@
 package auth
 
 import (
+	"bytes"
 	"encoding/json/v2"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
-	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
+	"github.com/eat-pray-ai/yutu/pkg/utils"
+	"github.com/zalando/go-keyring"
 	"golang.org/x/oauth2"
 )
 
-func TestConfigDir(t *testing.T) {
-	t.Run("XDG_CONFIG_HOME override", func(t *testing.T) {
-		xdg := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", xdg)
-
-		want := filepath.Join(xdg, "yutu")
-		if got := ConfigDir(); got != want {
-			t.Errorf("ConfigDir() = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("defaults to ~/.config/yutu", func(t *testing.T) {
-		home := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", "")
-		t.Setenv("HOME", home)
-		t.Setenv("USERPROFILE", home)
-
-		want := filepath.Join(home, ".config", "yutu")
-		if got := ConfigDir(); got != want {
-			t.Errorf("ConfigDir() = %q, want %q", got, want)
-		}
-	})
+func TestMain(m *testing.M) {
+	keyring.MockInit()
+	os.Exit(m.Run())
 }
 
-func TestWriteFileAtomic(t *testing.T) {
-	t.Run("creates parent dirs and writes with 0600", func(t *testing.T) {
-		target := filepath.Join(t.TempDir(), "nested", "yutu", "youtube.token.json")
-		payload := []byte(`{"access_token":"atomic-token"}`)
-
-		if err := WriteFileAtomic(target, payload, 0o600); err != nil {
-			t.Fatalf("WriteFileAtomic() error = %v", err)
-		}
-
-		got, err := os.ReadFile(target)
-		if err != nil {
-			t.Fatalf("ReadFile() error = %v", err)
-		}
-		if string(got) != string(payload) {
-			t.Errorf("file content = %q, want %q", got, payload)
-		}
-
-		if runtime.GOOS != "windows" {
-			info, err := os.Stat(target)
-			if err != nil {
-				t.Fatalf("Stat(file) error = %v", err)
-			}
-			if perm := info.Mode().Perm(); perm != 0o600 {
-				t.Errorf("file perm = %04o, want 0600", perm)
-			}
-
-			dirInfo, err := os.Stat(filepath.Dir(target))
-			if err != nil {
-				t.Fatalf("Stat(dir) error = %v", err)
-			}
-			if perm := dirInfo.Mode().Perm(); perm != 0o700 {
-				t.Errorf("dir perm = %04o, want 0700", perm)
-			}
-		}
-
-		entries, err := os.ReadDir(filepath.Dir(target))
-		if err != nil {
-			t.Fatalf("ReadDir() error = %v", err)
-		}
-		if len(entries) != 1 || entries[0].Name() != "youtube.token.json" {
-			t.Errorf("unexpected leftover files in dir: %v", entries)
-		}
-	})
-
-	t.Run("concurrent writes never corrupt file", func(t *testing.T) {
-		target := filepath.Join(t.TempDir(), "youtube.token.json")
-		const workers = 16
-
-		var wg sync.WaitGroup
-		errs := make(chan error, workers)
-		for i := range workers {
-			wg.Go(func() {
-				tok := &oauth2.Token{
-					AccessToken: fmt.Sprintf("token-%02d-%s", i, strings.Repeat("x", 128)),
-					TokenType:   "Bearer",
-				}
-				data, err := json.Marshal(tok)
-				if err != nil {
-					errs <- err
-					return
-				}
-				if err := WriteFileAtomic(target, data, 0o600); err != nil {
-					errs <- err
-				}
-			})
-		}
-		wg.Wait()
-		close(errs)
-
-		for err := range errs {
-			t.Fatalf("concurrent WriteFileAtomic() error = %v", err)
-		}
-
-		data, err := os.ReadFile(target)
-		if err != nil {
-			t.Fatalf("ReadFile() error = %v", err)
-		}
-		var tok oauth2.Token
-		if err := json.Unmarshal(data, &tok); err != nil {
-			t.Fatalf("final file is corrupted JSON: %v (content: %q)", err, data)
-		}
-		if !strings.HasPrefix(tok.AccessToken, "token-") {
-			t.Errorf("unexpected AccessToken = %q", tok.AccessToken)
-		}
-
-		entries, err := os.ReadDir(filepath.Dir(target))
-		if err != nil {
-			t.Fatalf("ReadDir() error = %v", err)
-		}
-		if len(entries) != 1 {
-			t.Errorf("expected 1 file after concurrent writes, got %d", len(entries))
-		}
-	})
-}
-
-func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
+func TestSvc_ConfigDirResolution(t *testing.T) {
 	cfgCred := `{"client_id":"from-config-dir"}`
 	cwdCred := `{"client_id":"from-cwd"}`
 	cfgToken := `{"access_token":"token-from-config-dir"}`
@@ -149,10 +36,10 @@ func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
 		t.Setenv("YUTU_CACHE_TOKEN", "")
 		cfgDir := filepath.Join(xdg, "yutu")
 
-		if err := WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
+		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
 			t.Fatalf("write config cred: %v", err)
 		}
-		if err := WriteFileAtomic(filepath.Join(cfgDir, DefaultTokenFile), []byte(cfgToken), 0o600); err != nil {
+		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultTokenFile), []byte(cfgToken), 0o600); err != nil {
 			t.Fatalf("write config token: %v", err)
 		}
 
@@ -206,15 +93,14 @@ func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
 		}
 	})
 
-	t.Run("saves new token to ConfigDir when none exists", func(t *testing.T) {
+	t.Run("saves new encrypted token to ConfigDir when none exists", func(t *testing.T) {
 		xdg := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
 		t.Setenv("YUTU_CREDENTIAL", "")
 		t.Setenv("YUTU_CACHE_TOKEN", "")
 		cfgDir := filepath.Join(xdg, "yutu")
 
-		emptyFS := fstest.MapFS{}
-		s := NewY2BService(WithCacheToken("", emptyFS)).(*svc)
+		s := NewY2BService(WithCacheToken("", fstest.MapFS{})).(*svc)
 
 		wantPath := filepath.Join(cfgDir, DefaultTokenFile)
 		if s.tokenFile != wantPath {
@@ -229,12 +115,24 @@ func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ReadFile(%q) error = %v", wantPath, err)
 		}
+		if !utils.IsEncrypted(data) {
+			t.Fatal("expected saved token file to be encrypted")
+		}
+		plain, err := utils.Decrypt(data)
+		if err != nil {
+			t.Fatalf("Decrypt() error = %v", err)
+		}
 		var saved oauth2.Token
-		if err := json.Unmarshal(data, &saved); err != nil {
+		if err := json.Unmarshal(plain, &saved); err != nil {
 			t.Fatalf("Unmarshal() error = %v", err)
 		}
 		if saved.AccessToken != "fresh-token" {
 			t.Errorf("saved AccessToken = %q, want fresh-token", saved.AccessToken)
+		}
+
+		s2 := NewY2BService(WithCacheToken("", fstest.MapFS{})).(*svc)
+		if !bytes.Contains([]byte(s2.CacheToken), []byte("fresh-token")) {
+			t.Errorf("reloaded CacheToken = %q, want to contain fresh-token", s2.CacheToken)
 		}
 	})
 
@@ -247,10 +145,10 @@ func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
 		t.Setenv("YUTU_CREDENTIAL", envCred)
 		t.Setenv("YUTU_CACHE_TOKEN", envToken)
 
-		if err := WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
+		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
 			t.Fatalf("write config cred: %v", err)
 		}
-		if err := WriteFileAtomic(filepath.Join(cfgDir, DefaultTokenFile), []byte(cfgToken), 0o600); err != nil {
+		if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultTokenFile), []byte(cfgToken), 0o600); err != nil {
 			t.Fatalf("write config token: %v", err)
 		}
 
@@ -281,4 +179,43 @@ func TestCredentialAndTokenResolution_ConfigDirAndFallback(t *testing.T) {
 			t.Errorf("initErr = %q, want to mention config dir %q", s.initErr.Error(), cfgDir)
 		}
 	})
+}
+
+func TestSvc_SaveCredential(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_CACHE_TOKEN", "")
+	keyring.MockInit()
+
+	cred := validCredentialJSON("http://localhost:8216")
+	expiry := time.Now().Add(time.Hour).Format(time.RFC3339)
+	tok := `{"access_token":"cached-token","token_type":"Bearer","expiry":"` + expiry + `"}`
+
+	s := NewY2BService(
+		WithContext(t.Context()),
+		WithCredential(cred, fstest.MapFS{}),
+		WithCacheToken(tok, fstest.MapFS{}),
+		WithSaveCredential(true),
+	)
+	if _, err := s.GetService(); err != nil {
+		t.Fatalf("GetService() error = %v", err)
+	}
+
+	credPath := filepath.Join(xdg, "yutu", DefaultCredentialFile)
+	raw, err := os.ReadFile(credPath)
+	if err != nil {
+		t.Fatalf("ReadFile(%q) error = %v", credPath, err)
+	}
+	if !utils.IsEncrypted(raw) {
+		t.Fatal("expected saved client_secret.json to be encrypted")
+	}
+
+	s2 := NewY2BService(WithCredential("", fstest.MapFS{})).(*svc)
+	if s2.initErr != nil {
+		t.Fatalf("reload initErr = %v", s2.initErr)
+	}
+	if s2.Credential != cred {
+		t.Errorf("reloaded Credential = %q, want %q", s2.Credential, cred)
+	}
 }

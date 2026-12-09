@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
@@ -32,9 +31,10 @@ const (
 	readPromptFailed   = "failed to read prompt"
 	exchangeFailed     = "failed to exchange token"
 	listenFailed       = "failed to start web server"
+	cacheCredFailed    = "failed to cache client secret"
 	cacheTokenFailed   = "failed to cache token"
 	parseTokenFailed   = "failed to parse token"
-	refreshTokenFailed = "failed to refresh token, please re-authenticate in cli"
+	refreshTokenFailed = "failed to refresh token, please re-authenticate"
 	parseSecretFailed  = "failed to parse client secret"
 	authTimeout        = "authorization timed out after %s"
 
@@ -67,6 +67,11 @@ func (s *svc) GetService() (*youtube.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", createSvcFailed, err)
 	}
+	if s.saveCred && s.Credential != "" {
+		if err := s.saveCredential(); err != nil {
+			return nil, err
+		}
+	}
 	s.service = service
 
 	return s.service, nil
@@ -92,6 +97,7 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 	}
 
 	if s.initErr != nil {
+		slog.Error(s.initErr.Error(), "hint", authHint)
 		return nil, s.initErr
 	}
 	oauthConfig, err := s.getOauthConfig()
@@ -350,22 +356,26 @@ func (s *svc) waitForManualOrCallback(
 	}
 }
 
+func (s *svc) saveCredential() error {
+	target := filepath.Join(utils.ConfigDir(), DefaultCredentialFile)
+	if err := utils.WriteEncryptedFile(target, []byte(s.Credential), 0o600); err != nil {
+		slog.Error(cacheCredFailed, "file", target, "error", err)
+		return fmt.Errorf("%s: %w", cacheCredFailed, err)
+	}
+	slog.Debug("Credential cached to file", "file", target)
+	return nil
+}
+
 func (s *svc) saveToken(token *oauth2.Token) error {
 	data, err := json.Marshal(token)
 	if err != nil {
 		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
 	}
-
-	target := s.tokenFile
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(*pkg.RootDir, target)
-	}
-
-	if err := WriteFileAtomic(target, data, 0o600); err != nil {
+	target := filepath.Join(utils.ConfigDir(), DefaultTokenFile)
+	if err := utils.WriteEncryptedFile(target, data, 0o600); err != nil {
 		slog.Error(cacheTokenFailed, "file", target, "error", err)
 		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
 	}
 	slog.Debug("Token cached to file", "file", target)
-
 	return nil
 }

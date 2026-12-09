@@ -23,7 +23,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/eat-pray-ai/yutu/pkg"
+	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/youtube/v3"
 )
@@ -64,23 +64,6 @@ func newTestHTTPServer(t *testing.T, handler http.HandlerFunc) *httptest.Server 
 	ts := httptest.NewTestServer(t, handler)
 	ts.Start()
 	return ts
-}
-
-func withTempRoot(t *testing.T, dir string) {
-	t.Helper()
-	origRootDir := pkg.RootDir
-	origRoot := pkg.Root
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	pkg.RootDir = &dir
-	pkg.Root = root
-	t.Cleanup(func() {
-		pkg.RootDir = origRootDir
-		pkg.Root = origRoot
-		_ = root.Close()
-	})
 }
 
 func TestSvc_GetOauthConfig(t *testing.T) {
@@ -524,22 +507,28 @@ func TestSvc_GetCodeFromPrompt(t *testing.T) {
 
 func TestSvc_SaveToken(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		tmpDir := t.TempDir()
-		withTempRoot(t, tmpDir)
+		xdg := t.TempDir()
+		t.Setenv("XDG_CONFIG_HOME", xdg)
 
 		s := NewY2BService().(*svc)
-		s.tokenFile = "token.json"
 
 		if err := s.saveToken(&oauth2.Token{AccessToken: "test-token"}); err != nil {
 			t.Fatalf("saveToken() error = %v", err)
 		}
 
-		data, err := os.ReadFile(filepath.Join(tmpDir, "token.json"))
+		data, err := os.ReadFile(filepath.Join(xdg, "yutu", DefaultTokenFile))
 		if err != nil {
 			t.Fatalf("failed to read saved token file: %v", err)
 		}
+		if !utils.IsEncrypted(data) {
+			t.Fatal("expected saved token file to be encrypted")
+		}
+		plain, err := utils.Decrypt(data)
+		if err != nil {
+			t.Fatalf("failed to decrypt saved token: %v", err)
+		}
 		var savedToken oauth2.Token
-		if err := json.Unmarshal(data, &savedToken); err != nil {
+		if err := json.Unmarshal(plain, &savedToken); err != nil {
 			t.Fatalf("failed to unmarshal saved token: %v", err)
 		}
 		if savedToken.AccessToken != "test-token" {
@@ -548,14 +537,14 @@ func TestSvc_SaveToken(t *testing.T) {
 	})
 
 	t.Run("invalid path", func(t *testing.T) {
-		tmpDir := t.TempDir()
-		if err := os.Chmod(tmpDir, 0o555); err != nil {
+		xdg := t.TempDir()
+		if err := os.Chmod(xdg, 0o555); err != nil {
 			t.Fatalf("failed to chmod temp dir: %v", err)
 		}
-		withTempRoot(t, tmpDir)
+		t.Cleanup(func() { _ = os.Chmod(xdg, 0o755) })
+		t.Setenv("XDG_CONFIG_HOME", xdg)
 
 		s := NewY2BService().(*svc)
-		s.tokenFile = "token.json"
 
 		if err := s.saveToken(&oauth2.Token{AccessToken: "abc"}); err == nil {
 			t.Fatal("expected error from saveToken with read-only dir, got nil")

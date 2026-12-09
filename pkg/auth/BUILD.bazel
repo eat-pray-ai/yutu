@@ -4,7 +4,6 @@ go_library(
     name = "auth",
     srcs = [
         "auth.go",
-        "config.go",
         "service.go",
         "verifier.go",
     ],
@@ -32,8 +31,9 @@ go_test(
     ],
     embed = [":auth"],
     deps = [
-        "//pkg",
+        "//pkg/utils",
         "@com_github_modelcontextprotocol_go_sdk//auth",
+        "@com_github_zalando_go_keyring//:go-keyring",
         "@org_golang_google_api//youtube/v3:youtube",
         "@org_golang_x_oauth2//:oauth2",
     ],

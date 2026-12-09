@@ -24,6 +24,9 @@ import (
 )
 
 const (
+	DefaultCredentialFile = "client_secret.json"
+	DefaultTokenFile      = "youtube.token.json"
+
 	authHint = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
 
 	readTokenFailed        = "failed to read token"
@@ -47,6 +50,7 @@ type svc struct {
 	codeProvider   func(ctx context.Context, authURL, redirectURL string) (string, error)
 	noBrowser      bool
 	nonInteractive bool
+	saveCred       bool
 
 	service *youtube.Service
 	ctx     context.Context
@@ -119,6 +123,12 @@ func WithNonInteractive(nonInteractive bool) Option {
 	}
 }
 
+func WithSaveCredential(save bool) Option {
+	return func(s *svc) {
+		s.saveCred = save
+	}
+}
+
 func WithOpenURL(fn func(string) error) Option {
 	return func(s *svc) {
 		s.openURLFunc = fn
@@ -166,14 +176,16 @@ func tryReadFile(path string, fsys fs.FS) (data []byte, absPath string, found bo
 			return nil, absPath, false, nil
 		}
 		data, err = fs.ReadFile(fsys, relPath)
-		return data, absPath, true, err
+	} else {
+		info, statErr := os.Stat(absPath)
+		if statErr != nil || info.IsDir() {
+			return nil, absPath, false, nil
+		}
+		data, err = os.ReadFile(absPath)
 	}
-
-	info, statErr := os.Stat(absPath)
-	if statErr != nil || info.IsDir() {
-		return nil, absPath, false, nil
+	if err == nil && utils.IsEncrypted(data) {
+		data, err = utils.Decrypt(data)
 	}
-	data, err = os.ReadFile(absPath)
 	return data, absPath, true, err
 }
 
@@ -193,7 +205,7 @@ func loadAuthInput(explicit, defaultFile string, fsys fs.FS) (content, filePath 
 		return "", "", decodeErr
 	}
 
-	cfgPath := filepath.Join(ConfigDir(), defaultFile)
+	cfgPath := filepath.Join(utils.ConfigDir(), defaultFile)
 	for _, candidate := range []string{cfgPath, defaultFile} {
 		if data, absPath, found, readErr := tryReadFile(candidate, fsys); found {
 			return string(data), absPath, readErr
@@ -214,15 +226,12 @@ func WithCredential(cred string, fsys fs.FS) Option {
 			case errors.Is(err, os.ErrNotExist) && explicit == "":
 				s.initErr = fmt.Errorf(
 					"%s: %s not found in %s or current directory",
-					readSecretFailed, DefaultCredentialFile, ConfigDir(),
+					readSecretFailed, DefaultCredentialFile, utils.ConfigDir(),
 				)
-				slog.Error(readSecretFailed, "hint", authHint, "configDir", ConfigDir())
 			case filePath != "":
 				s.initErr = fmt.Errorf("%s: %w", readSecretFailed, err)
-				slog.Error(readSecretFailed, "hint", authHint, "path", filePath, "error", err)
 			default:
 				s.initErr = fmt.Errorf("%s: %w", parseSecretFailed, err)
-				slog.Error(parseSecretFailed, "hint", authHint, "error", err)
 			}
 			return
 		}
