@@ -2,12 +2,16 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 go_library(
     name = "utils",
-    srcs = ["utils.go"],
+    srcs = [
+        "crypto.go",
+        "utils.go",
+    ],
     importpath = "github.com/eat-pray-ai/yutu/pkg/utils",
     visibility = ["//visibility:public"],
     deps = [
         "@com_github_spf13_cobra//:cobra",
         "@com_github_spf13_pflag//:pflag",
+        "@com_github_zalando_go_keyring//:go-keyring",
         "@in_gopkg_yaml_v3//:yaml_v3",
         "@org_golang_x_term//:term",
     ],
@@ -15,10 +19,14 @@ go_library(
 
 go_test(
     name = "utils_test",
-    srcs = ["utils_test.go"],
+    srcs = [
+        "crypto_test.go",
+        "utils_test.go",
+    ],
     embed = [":utils"],
     deps = [
         "@com_github_spf13_cobra//:cobra",
         "@com_github_spf13_pflag//:pflag",
+        "@com_github_zalando_go_keyring//:go-keyring",
     ],
 )
