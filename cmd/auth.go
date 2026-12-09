@@ -65,6 +65,7 @@ func newAuthCmd() *cobra.Command {
 				auth.WithCacheToken(opts.cacheToken, pkg.Root.FS()),
 				auth.WithRedirectURL(common.DefaultRedirectURL),
 				auth.WithNoBrowser(opts.noBrowser),
+				auth.WithSaveCredential(true),
 			).GetService(); err != nil {
 				slog.Error("authentication failed", "error", err)
 				os.Exit(1)
