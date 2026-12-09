@@ -35,22 +35,22 @@ const (
 )
 
 type svc struct {
-	Credential     string `yaml:"credential" json:"credential"`
-	CacheToken     string `yaml:"cache_token" json:"cache_token"`
-	accessToken    string
-	credFile       string
-	tokenFile      string
-	redirectURL    string
-	timeout        time.Duration
-	initErr        error
-	in             io.Reader
-	out            io.Writer
-	openURLFunc    func(string) error
-	onAuthURL      func(string)
-	codeProvider   func(ctx context.Context, authURL, redirectURL string) (string, error)
-	noBrowser      bool
-	nonInteractive bool
-	saveCred       bool
+	Credential   string `yaml:"credential" json:"credential"`
+	CacheToken   string `yaml:"cache_token" json:"cache_token"`
+	accessToken  string
+	credFile     string
+	tokenFile    string
+	redirectURL  string
+	timeout      time.Duration
+	initErr      error
+	in           io.Reader
+	out          io.Writer
+	openURLFunc  func(string) error
+	onAuthURL    func(string)
+	codeProvider func(ctx context.Context, authURL, redirectURL string) (string, error)
+	browser      bool
+	interactive  bool
+	saveCred     bool
 
 	service *youtube.Service
 	ctx     context.Context
@@ -76,6 +76,8 @@ func NewY2BService(opts ...Option) Svc {
 	}
 	s.in = os.Stdin
 	s.out = os.Stdout
+	s.browser = true
+	s.interactive = true
 
 	for _, opt := range opts {
 		opt(s)
@@ -111,15 +113,15 @@ func WithIO(in io.Reader, out io.Writer) Option {
 	}
 }
 
-func WithNoBrowser(noBrowser bool) Option {
+func WithBrowser(browser bool) Option {
 	return func(s *svc) {
-		s.noBrowser = noBrowser
+		s.browser = browser
 	}
 }
 
-func WithNonInteractive(nonInteractive bool) Option {
+func WithInteractive(interactive bool) Option {
 	return func(s *svc) {
-		s.nonInteractive = nonInteractive
+		s.interactive = interactive
 	}
 }
 

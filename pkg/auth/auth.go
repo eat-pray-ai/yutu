@@ -105,7 +105,7 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 		return nil, err
 	}
 	if tokenErr != nil {
-		if s.nonInteractive {
+		if !s.interactive {
 			if s.CacheToken == "" {
 				return nil, ErrAuthRequired
 			}
@@ -125,7 +125,7 @@ func (s *svc) refreshClient() (client *http.Client, err error) {
 
 	tokenSource := oauthConfig.TokenSource(s.ctx, authedToken)
 	authedToken, err = tokenSource.Token()
-	if err != nil && s.nonInteractive {
+	if err != nil && !s.interactive {
 		return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
 	}
 	if err != nil && s.tokenFile != "" {
@@ -289,7 +289,7 @@ func (s *svc) getTokenFromWeb(
 	}
 
 	var code string
-	tryBrowser := !s.noBrowser && (s.openURLFunc != nil || !utils.IsRemoteOrHeadless())
+	tryBrowser := s.browser && (s.openURLFunc != nil || !utils.IsRemoteOrHeadless())
 	if tryBrowser {
 		if err := s.openURL(authURL); err == nil {
 			_, _ = fmt.Fprintf(s.out, browserOpenedHint, authURL)

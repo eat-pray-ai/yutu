@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	authShort      = "Authenticate with YouTube APIs"
-	authLong       = "Authenticate with YouTube APIs to access and manage YouTube resources."
-	credUsage      = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
-	cacheUsage     = "Path to token cache file, Base64, JSON, or access token (env: YUTU_CACHE_TOKEN)"
-	noBrowserUsage = "Do not open browser automatically"
+	authShort    = "Authenticate with YouTube APIs"
+	authLong     = "Authenticate with YouTube APIs to access and manage YouTube resources."
+	credUsage    = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
+	cacheUsage   = "Path to token cache file, Base64, JSON, or access token (env: YUTU_CACHE_TOKEN)"
+	browserUsage = "Open browser automatically"
 )
 
 func init() {
@@ -30,7 +30,7 @@ func init() {
 type authOpts struct {
 	credential string
 	cacheToken string
-	noBrowser  bool
+	browser    bool
 }
 
 func (o *authOpts) bindFlags(c *cobra.Command) {
@@ -40,7 +40,7 @@ func (o *authOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringVarP(
 		&o.cacheToken, "cacheToken", "t", auth.DefaultTokenFile, cacheUsage,
 	)
-	c.Flags().BoolVarP(&o.noBrowser, "noBrowser", "B", false, noBrowserUsage)
+	c.Flags().BoolVarP(&o.browser, "browser", "b", true, browserUsage)
 }
 
 func newAuthCmd() *cobra.Command {
@@ -64,7 +64,7 @@ func newAuthCmd() *cobra.Command {
 				auth.WithCredential(opts.credential, pkg.Root.FS()),
 				auth.WithCacheToken(opts.cacheToken, pkg.Root.FS()),
 				auth.WithRedirectURL(common.DefaultRedirectURL),
-				auth.WithNoBrowser(opts.noBrowser),
+				auth.WithBrowser(opts.browser),
 				auth.WithSaveCredential(true),
 			).GetService(); err != nil {
 				slog.Error("authentication failed", "error", err)

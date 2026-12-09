@@ -234,7 +234,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 			name: "non-interactive missing token returns ErrAuthRequired",
 			opts: []Option{
 				WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
-				WithNonInteractive(true),
+				WithInteractive(false),
 			},
 			wantErr: ErrAuthRequired,
 		},
@@ -242,7 +242,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 			name: "non-interactive malformed token wraps underlying error",
 			opts: []Option{
 				WithCredential(validCredentialJSON("http://localhost"), os.DirFS(".")),
-				WithNonInteractive(true),
+				WithInteractive(false),
 			},
 			cacheToken:  "{bad-json",
 			wantErr:     ErrAuthRequired,
@@ -256,7 +256,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 					`{"access_token":"expired","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`,
 					os.DirFS("."),
 				),
-				WithNonInteractive(true),
+				WithInteractive(false),
 			},
 			wantErr: ErrAuthRequired,
 		},
@@ -709,7 +709,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 		var observedAuthURL string
 		s := NewY2BService(
 			WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), os.DirFS(".")),
-			WithNoBrowser(true),
+			WithBrowser(false),
 			WithOpenURL(func(string) error {
 				browserOpened = true
 				return nil
@@ -731,7 +731,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 			t.Fatalf("getTokenFromWeb() error = %v", err)
 		}
 		if browserOpened {
-			t.Error("expected openURL not to be called when WithNoBrowser(true)")
+			t.Error("expected openURL not to be called when WithBrowser(false)")
 		}
 		if observedAuthURL != "http://example.com/auth" {
 			t.Errorf("observedAuthURL = %q, want %q", observedAuthURL, "http://example.com/auth")
@@ -779,7 +779,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 
 		s := NewY2BService(
 			WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), os.DirFS(".")),
-			WithNoBrowser(true),
+			WithBrowser(false),
 			WithIO(nil, nil),
 			WithCodeProvider(func(_ context.Context, _, _ string) (string, error) {
 				return "http://localhost:8216/?state=gui-state&code=gui-code", nil
@@ -816,7 +816,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 
 		s := NewY2BService(
 			WithCredential(validCredentialJSONWithTokenURL(redirectURL, tokenServer.URL), os.DirFS(".")),
-			WithNoBrowser(true),
+			WithBrowser(false),
 			WithIO(pr, io.Discard),
 			WithOnAuthURL(func(string) {
 				go func() {
