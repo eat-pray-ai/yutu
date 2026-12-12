@@ -35,9 +35,7 @@ const (
   
   # Setup MCP for Antigravity
   yutu mcp setup -a agy -c client_secret.json -t youtube.token.json`
-	agentsUsage     = "Comma-separated AI Agents: claude,opencode,pi,codex,agy"
-	credentialUsage = "Path/Base64/JSON of OAuth client secret"
-	mcpTokenUsage   = "Path/Base64/JSON/access token of OAuth token"
+	agentsUsage = "Comma-separated AI Agents: claude,opencode,pi,codex,agy"
 )
 
 var agentNames = []string{"claude", "opencode", "pi", "codex", "agy"}
@@ -114,8 +112,8 @@ type setupOpts struct {
 
 func (o *setupOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&o.agents, "agents", "a", nil, agentsUsage)
-	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, credentialUsage)
-	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, mcpTokenUsage)
+	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, credUsage)
+	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, tokenUsage)
 	_ = c.MarkFlagRequired("agents")
 }
 
