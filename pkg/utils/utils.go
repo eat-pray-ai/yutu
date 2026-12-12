@@ -82,10 +82,6 @@ func GetFileName(file string) string {
 	return fileName
 }
 
-func IsJson[T ~string | ~[]byte](v T) bool {
-	return jsontext.Value(v).IsValid()
-}
-
 func OptIfChanged[R any, T any, Opt ~func(*R)](
 	f *pflag.FlagSet, name string, val T, fn func(T) Opt,
 ) Opt {
@@ -106,10 +102,10 @@ func ResolveFSPath(rootDir, raw string) (absPath, relPath string) {
 }
 
 func DecodeInlineJSON(raw string) (string, error) {
-	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && IsJson(b) {
+	if b, err := base64.StdEncoding.DecodeString(raw); err == nil && jsontext.Value(b).IsValid() {
 		return string(b), nil
 	}
-	if IsJson(raw) {
+	if jsontext.Value(raw).IsValid() {
 		return raw, nil
 	}
 	return "", errors.New("invalid inline JSON or base64 JSON")
@@ -186,10 +182,7 @@ func ResolveCredential(c *cobra.Command, flag, env, value string) (string, error
 	if strings.TrimSpace(value) == "" {
 		return "", nil
 	}
-	if IsJson(value) {
-		return value, nil
-	}
-	if b, err := base64.StdEncoding.DecodeString(value); err == nil && IsJson(b) {
+	if _, err := DecodeInlineJSON(value); err == nil {
 		return value, nil
 	}
 	if _, err := os.Stat(value); err == nil || strings.HasSuffix(value, ".json") || strings.ContainsAny(value, `/\`) {

@@ -59,37 +59,6 @@ func TestGetFileName(t *testing.T) {
 	}
 }
 
-func TestIsJson(t *testing.T) {
-	type args struct {
-		s string
-	}
-	tests := []struct {
-		name string
-		args args
-		want bool
-	}{
-		{
-			name: "valid json",
-			args: args{s: `{"key": "value"}`},
-			want: true,
-		},
-		{
-			name: "invalid json",
-			args: args{s: `{"key": "value"`},
-			want: false,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				if got := IsJson(tt.args.s); got != tt.want {
-					t.Errorf("IsJson() = %v, want %v", got, tt.want)
-				}
-			},
-		)
-	}
-}
-
 func TestIsInteractive(t *testing.T) {
 	devNull, _ := os.Open(os.DevNull)
 	t.Cleanup(func() { _ = devNull.Close() })
