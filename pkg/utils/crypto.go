@@ -31,6 +31,7 @@ const (
 var (
 	encMagic       = []byte("YUTUENC1")
 	errInvalidData = errors.New("invalid encrypted data")
+	errKeyNotFound = errors.New("encryption key not found")
 	keyMu          sync.Mutex
 )
 
@@ -101,7 +102,7 @@ func loadKey() ([]byte, string, error) {
 			return key, "file", nil
 		}
 	}
-	return nil, "", os.ErrNotExist
+	return nil, "", errKeyNotFound
 }
 
 func loadOrCreateKey() ([]byte, string, error) {
