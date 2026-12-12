@@ -5,6 +5,7 @@ package auth
 
 import (
 	"bytes"
+	"encoding/base64"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,25 +13,34 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 )
 
 const (
-	credFile   = "client_secret.json"
-	tokenFile  = "youtube.token.json"
-	credential = `{"client_id":"test"}`
-	token      = `{"access_token":"test"}`
-	credB64    = "eyJjbGllbnRfaWQiOiJ0ZXN0In0="
-	tokenB64   = "eyJhY2Nlc3NfdG9rZW4iOiJ0ZXN0In0="
+	credFile  = "client_secret.json"
+	tokenFile = "youtube.token.json"
+	tokenJSON = `{"access_token":"test"}`
 )
 
 func TestNewY2BService(t *testing.T) {
+	credential := validCredentialJSON("http://localhost")
+	credB64 := base64.StdEncoding.EncodeToString([]byte(credential))
+	tokenB64 := base64.StdEncoding.EncodeToString([]byte(tokenJSON))
+	wantOAuthCfg, err := google.ConfigFromJSON([]byte(credential), Scopes...)
+	if err != nil {
+		t.Fatalf("ConfigFromJSON() error = %v", err)
+	}
+	wantToken := &oauth2.Token{AccessToken: "test"}
+
 	rootDir, _ := os.Getwd()
 	absCred := filepath.Join(rootDir, credFile)
 	absToken := filepath.Join(rootDir, tokenFile)
 	mockFS := fstest.MapFS{
 		rootDir:   &fstest.MapFile{Mode: fs.ModeDir},
 		credFile:  &fstest.MapFile{Data: []byte(credential)},
-		tokenFile: &fstest.MapFile{Data: []byte(token)},
+		tokenFile: &fstest.MapFile{Data: []byte(tokenJSON)},
 	}
 	reader := strings.NewReader("in")
 	writer := &bytes.Buffer{}
@@ -50,14 +60,14 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{
 					WithContext(t.Context()),
 					WithCredential(credential, mockFS),
-					WithToken(token, mockFS),
+					WithToken(tokenJSON, mockFS),
 					WithIO(reader, writer),
 				},
 			},
 			want: &svc{
-				Credential:  credential,
-				Token:       token,
-				credFile:    credFile,
+				oauthConfig: wantOAuthCfg,
+				credData:    []byte(credential),
+				token:       wantToken,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -77,9 +87,9 @@ func TestNewY2BService(t *testing.T) {
 				},
 			},
 			want: &svc{
-				Credential:  credential,
-				Token:       token,
-				credFile:    credFile,
+				oauthConfig: wantOAuthCfg,
+				credData:    []byte(credential),
+				token:       wantToken,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -99,10 +109,9 @@ func TestNewY2BService(t *testing.T) {
 				},
 			},
 			want: &svc{
-				Credential:  credential,
-				Token:       token,
-				credFile:    absCred,
-				tokenFile:   absToken,
+				oauthConfig: wantOAuthCfg,
+				credData:    []byte(credential),
+				token:       wantToken,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -117,7 +126,6 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{WithContext(t.Context())},
 			},
 			want: &svc{
-				credFile:    credFile,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -138,7 +146,7 @@ func TestNewY2BService(t *testing.T) {
 				want.openURLFunc = nil
 				want.state = ""
 				if !reflect.DeepEqual(got, want) {
-					t.Errorf("NewY2BService() = %v, want %v", got, want)
+					t.Errorf("NewY2BService() = %+v, want %+v", got, want)
 				}
 			},
 		)
@@ -154,8 +162,8 @@ func TestGetService_Errors(t *testing.T) {
 		t.Fatalf("GetService() error = nil, want non-nil")
 	}
 	if !strings.Contains(
-		err.Error(), parseSecretFailed,
+		err.Error(), parseCredFailed,
 	) && !strings.Contains(err.Error(), "failed to parse client secret") {
-		t.Fatalf("GetService() error = %v, want contains %q", err, parseSecretFailed)
+		t.Fatalf("GetService() error = %v, want contains %q", err, parseCredFailed)
 	}
 }

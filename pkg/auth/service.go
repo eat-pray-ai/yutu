@@ -6,6 +6,7 @@ package auth
 import (
 	"cmp"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +21,8 @@ import (
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/utils"
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 	"google.golang.org/api/youtube/v3"
 )
 
@@ -30,19 +33,18 @@ const (
 	authHint = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
 
 	readTokenFailed        = "failed to read token"
-	readSecretFailed       = "failed to read client secret"
+	readCredFailed         = "failed to read client secret"
 	defaultCallbackTimeout = 2 * time.Minute
 )
 
 type svc struct {
-	Credential   string `yaml:"credential" json:"credential"`
-	Token        string `yaml:"token" json:"token"`
-	accessToken  string
-	credFile     string
-	tokenFile    string
+	oauthConfig  *oauth2.Config
+	credData     []byte
+	credErr      error
+	token        *oauth2.Token
+	tokenErr     error
 	redirectURL  string
 	timeout      time.Duration
-	initErr      error
 	in           io.Reader
 	out          io.Writer
 	openURLFunc  func(string) error
@@ -52,9 +54,8 @@ type svc struct {
 	interactive  bool
 	saveCred     bool
 
-	service *youtube.Service
-	ctx     context.Context
-	state   string
+	ctx   context.Context
+	state string
 }
 
 type Svc interface {
@@ -64,21 +65,14 @@ type Svc interface {
 type Option func(*svc)
 
 func NewY2BService(opts ...Option) Svc {
-	s := &svc{}
-	s.ctx = context.Background()
-	s.credFile = "client_secret.json"
-	s.timeout = defaultCallbackTimeout
-	state, err := utils.RandomStage()
-	if err != nil {
-		s.initErr = err
-	} else {
-		s.state = state
+	s := &svc{
+		ctx:         context.Background(),
+		timeout:     defaultCallbackTimeout,
+		in:          os.Stdin,
+		out:         os.Stdout,
+		browser:     true,
+		interactive: true,
 	}
-	s.in = os.Stdin
-	s.out = os.Stdout
-	s.browser = true
-	s.interactive = true
-
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -94,6 +88,9 @@ func WithContext(ctx context.Context) Option {
 func WithRedirectURL(url string) Option {
 	return func(s *svc) {
 		s.redirectURL = url
+		if s.oauthConfig != nil && url != "" {
+			s.oauthConfig.RedirectURL = url
+		}
 	}
 }
 
@@ -170,31 +167,32 @@ func (s *svc) openURL(url string) (err error) {
 	return err
 }
 
-func tryReadFile(path string, fsys fs.FS) (data []byte, absPath string, found bool, err error) {
+func readAuthFile(path string, fsys fs.FS) (data []byte, absPath string, err error) {
 	absPath, relPath := utils.ResolveFSPath(*pkg.RootDir, path)
 	if fsys != nil && fs.ValidPath(relPath) {
 		info, statErr := fs.Stat(fsys, relPath)
 		if statErr != nil || info.IsDir() {
-			return nil, absPath, false, nil
+			return nil, absPath, fs.ErrNotExist
 		}
 		data, err = fs.ReadFile(fsys, relPath)
 	} else {
 		info, statErr := os.Stat(absPath)
 		if statErr != nil || info.IsDir() {
-			return nil, absPath, false, nil
+			return nil, absPath, fs.ErrNotExist
 		}
 		data, err = os.ReadFile(absPath)
 	}
-	if err == nil && utils.IsEncrypted(data) {
-		data, err = utils.Decrypt(data)
+	if err != nil {
+		return nil, absPath, err
 	}
-	return data, absPath, true, err
+	data, err = utils.Decrypt(data)
+	return data, absPath, err
 }
 
 func loadAuthInput(explicit, defaultFile string, fsys fs.FS) (content, filePath string, err error) {
 	if explicit != "" {
-		data, absPath, found, readErr := tryReadFile(explicit, fsys)
-		if found {
+		data, absPath, readErr := readAuthFile(explicit, fsys)
+		if !errors.Is(readErr, fs.ErrNotExist) {
 			return string(data), absPath, readErr
 		}
 		if strings.HasSuffix(explicit, ".json") {
@@ -209,7 +207,7 @@ func loadAuthInput(explicit, defaultFile string, fsys fs.FS) (content, filePath 
 
 	cfgPath := filepath.Join(utils.ConfigDir(), defaultFile)
 	for _, candidate := range []string{cfgPath, defaultFile} {
-		if data, absPath, found, readErr := tryReadFile(candidate, fsys); found {
+		if data, absPath, readErr := readAuthFile(candidate, fsys); !errors.Is(readErr, fs.ErrNotExist) {
 			return string(data), absPath, readErr
 		}
 	}
@@ -220,24 +218,30 @@ func WithCredential(cred string, fsys fs.FS) Option {
 	return func(s *svc) {
 		explicit := cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"))
 		content, filePath, err := loadAuthInput(explicit, DefaultCredentialFile, fsys)
-		if filePath != "" && !errors.Is(err, os.ErrNotExist) {
-			s.credFile = filePath
-		}
 		if err != nil {
 			switch {
 			case errors.Is(err, os.ErrNotExist) && explicit == "":
-				s.initErr = fmt.Errorf(
+				s.credErr = fmt.Errorf(
 					"%s: %s not found in %s or current directory",
-					readSecretFailed, DefaultCredentialFile, utils.ConfigDir(),
+					readCredFailed, DefaultCredentialFile, utils.ConfigDir(),
 				)
 			case filePath != "":
-				s.initErr = fmt.Errorf("%s: %w", readSecretFailed, err)
+				s.credErr = fmt.Errorf("%s: %w", readCredFailed, err)
 			default:
-				s.initErr = fmt.Errorf("%s: %w", parseSecretFailed, err)
+				s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
 			}
 			return
 		}
-		s.Credential = content
+		cfg, err := google.ConfigFromJSON([]byte(content), Scopes...)
+		if err != nil {
+			s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
+			return
+		}
+		if s.redirectURL != "" {
+			cfg.RedirectURL = s.redirectURL
+		}
+		s.oauthConfig = cfg
+		s.credData = []byte(content)
 	}
 }
 
@@ -245,22 +249,29 @@ func WithToken(token string, fsys fs.FS) Option {
 	return func(s *svc) {
 		explicit := cmp.Or(token, os.Getenv("YUTU_TOKEN"))
 		content, filePath, err := loadAuthInput(explicit, DefaultTokenFile, fsys)
-		s.tokenFile = filePath
 		if err == nil {
-			s.Token = content
+			var token oauth2.Token
+			if unmarshalErr := json.Unmarshal([]byte(content), &token); unmarshalErr != nil {
+				s.tokenErr = unmarshalErr
+				slog.Warn(parseTokenFailed, "error", unmarshalErr)
+				return
+			}
+			s.token = &token
 			return
 		}
 		if errors.Is(err, os.ErrNotExist) {
 			return
 		}
 		if filePath != "" {
+			s.tokenErr = err
 			slog.Warn(readTokenFailed, "path", filePath, "error", err)
 			return
 		}
 		if tok := strings.TrimSpace(explicit); tok != "" && !strings.HasPrefix(tok, "{") {
-			s.accessToken = tok
+			s.token = &oauth2.Token{AccessToken: tok}
 			return
 		}
+		s.tokenErr = err
 		slog.Warn(parseTokenFailed, "token", explicit, "error", err)
 	}
 }

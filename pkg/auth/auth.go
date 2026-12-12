@@ -19,7 +19,6 @@ import (
 
 	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/google"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
 )
@@ -31,12 +30,11 @@ const (
 	readPromptFailed   = "failed to read prompt"
 	exchangeFailed     = "failed to exchange token"
 	listenFailed       = "failed to start web server"
-	cacheCredFailed    = "failed to cache client secret"
-	cacheTokenFailed   = "failed to cache token"
-	parseTokenFailed   = "failed to parse token"
-	refreshTokenFailed = "failed to refresh token, please re-authenticate"
-	parseSecretFailed  = "failed to parse client secret"
-	authTimeout        = "authorization timed out after %s"
+	saveCredFailed   = "failed to save client secret"
+	saveTokenFailed  = "failed to save token"
+	parseTokenFailed = "failed to parse token"
+	parseCredFailed  = "failed to parse client secret"
+	authTimeout      = "authorization timed out after %s"
 
 	browserOpenedHint = "Your browser has been opened to an authorization URL. yutu will resume once authorization has been provided.\n%s\n"
 	openBrowserHint   = "It seems that your browser is not open. Go to the following link in your browser:\n%s\n"
@@ -67,118 +65,70 @@ func (s *svc) GetService() (*youtube.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", createSvcFailed, err)
 	}
-	if s.saveCred && s.Credential != "" {
-		if err := s.saveCredential(); err != nil {
+	if s.saveCred && len(s.credData) > 0 {
+		if err := saveEncryptedFile(s.credData, DefaultCredentialFile, saveCredFailed); err != nil {
 			return nil, err
 		}
 	}
-	s.service = service
-
-	return s.service, nil
+	return service, nil
 }
 
-func (s *svc) refreshClient() (client *http.Client, err error) {
-	if s.accessToken != "" {
-		ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: s.accessToken})
-		return oauth2.NewClient(s.ctx, ts), nil
+func (s *svc) refreshClient() (*http.Client, error) {
+	if s.token.Valid() {
+		if s.oauthConfig != nil {
+			return s.oauthConfig.Client(s.ctx, s.token), nil
+		}
+		return oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(s.token)), nil
 	}
 
-	authedToken := &oauth2.Token{}
-	tokenErr := json.Unmarshal([]byte(s.Token), authedToken)
-	if tokenErr == nil && authedToken.Valid() {
-		if s.initErr != nil || s.Credential == "" {
-			return oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(authedToken)), nil
-		}
-		oauthConfig, err := s.getOauthConfig()
-		if err != nil {
-			return nil, err
-		}
-		return oauthConfig.Client(s.ctx, authedToken), nil
+	if s.credErr != nil {
+		slog.Error(s.credErr.Error(), "hint", authHint)
+		return nil, s.credErr
+	}
+	if s.oauthConfig == nil {
+		return nil, fmt.Errorf("%s: missing client secret", parseCredFailed)
 	}
 
-	if s.initErr != nil {
-		slog.Error(s.initErr.Error(), "hint", authHint)
-		return nil, s.initErr
+	var newToken *oauth2.Token
+	err := s.tokenErr
+	if s.token != nil {
+		newToken, err = s.oauthConfig.TokenSource(s.ctx, s.token).Token()
 	}
-	oauthConfig, err := s.getOauthConfig()
-	if err != nil {
-		return nil, err
-	}
-	if tokenErr != nil {
+	if newToken == nil {
 		if !s.interactive {
-			if s.Token == "" {
-				return nil, ErrAuthRequired
-			}
-			return nil, fmt.Errorf("%w: %w", ErrAuthRequired, tokenErr)
+			return nil, errors.Join(ErrAuthRequired, err)
 		}
-		client, authedToken, err = s.newClient(oauthConfig)
+		newToken, err = s.newToken()
 		if err != nil {
 			return nil, err
 		}
-		if s.tokenFile != "" {
-			if err := s.saveToken(authedToken); err != nil {
-				return nil, err
-			}
-		}
-		return client, nil
 	}
 
-	tokenSource := oauthConfig.TokenSource(s.ctx, authedToken)
-	authedToken, err = tokenSource.Token()
-	if err != nil && !s.interactive {
-		return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
+	s.token = newToken
+	if data, err := json.Marshal(s.token); err != nil {
+		slog.Warn(saveTokenFailed, "error", err)
+	} else if err := saveEncryptedFile(data, DefaultTokenFile, saveTokenFailed); err != nil {
+		slog.Warn(saveTokenFailed, "error", err)
 	}
-	if err != nil && s.tokenFile != "" {
-		client, authedToken, err = s.newClient(oauthConfig)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.saveToken(authedToken); err != nil {
-			return nil, err
-		}
-		return client, nil
-	} else if err != nil {
-		return nil, fmt.Errorf("%s: %w", refreshTokenFailed, err)
-	}
-
-	if authedToken != nil && s.tokenFile != "" {
-		if err := s.saveToken(authedToken); err != nil {
-			return nil, err
-		}
-	}
-	return oauthConfig.Client(s.ctx, authedToken), nil
+	return s.oauthConfig.Client(s.ctx, s.token), nil
 }
 
-func (s *svc) newClient(config *oauth2.Config) (
-	client *http.Client, token *oauth2.Token, err error,
-) {
+func (s *svc) newToken() (*oauth2.Token, error) {
+	if s.state == "" {
+		state, err := utils.RandomStage()
+		if err != nil {
+			return nil, err
+		}
+		s.state = state
+	}
 	verifier := oauth2.GenerateVerifier()
-	authURL := config.AuthCodeURL(
+	authURL := s.oauthConfig.AuthCodeURL(
 		s.state,
 		oauth2.ApprovalForce,
 		oauth2.AccessTypeOffline,
 		oauth2.S256ChallengeOption(verifier),
 	)
-	token, err = s.getTokenFromWeb(config, authURL, verifier)
-	if err != nil {
-		return nil, nil, err
-	}
-	client = config.Client(s.ctx, token)
-
-	return client, token, nil
-}
-
-func (s *svc) getOauthConfig() (*oauth2.Config, error) {
-	oauthConfig, err := google.ConfigFromJSON([]byte(s.Credential), Scopes...)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", parseSecretFailed, err)
-	}
-
-	if s.redirectURL != "" {
-		oauthConfig.RedirectURL = s.redirectURL
-	}
-
-	return oauthConfig, nil
+	return s.getTokenFromWeb(authURL, verifier)
 }
 
 func (s *svc) startWebServer(redirectURL string) (chan string, func() error, error) {
@@ -275,10 +225,8 @@ func parseAuthInput(raw string, expectedState string) (string, error) {
 	return code, nil
 }
 
-func (s *svc) getTokenFromWeb(
-	config *oauth2.Config, authURL string, verifier string,
-) (*oauth2.Token, error) {
-	codeCh, closeServer, err := s.startWebServer(config.RedirectURL)
+func (s *svc) getTokenFromWeb(authURL, verifier string) (*oauth2.Token, error) {
+	codeCh, closeServer, err := s.startWebServer(s.oauthConfig.RedirectURL)
 	if err != nil {
 		return nil, err
 	}
@@ -301,14 +249,14 @@ func (s *svc) getTokenFromWeb(
 	}
 
 	if code == "" {
-		code, err = s.waitForManualOrCallback(codeCh, authURL, config.RedirectURL)
+		code, err = s.waitForManualOrCallback(codeCh, authURL, s.oauthConfig.RedirectURL)
 		if err != nil {
 			return nil, err
 		}
 	}
 
 	slog.Debug("Authorization code received")
-	token, err := config.Exchange(
+	token, err := s.oauthConfig.Exchange(
 		s.ctx, code, oauth2.VerifierOption(verifier),
 	)
 	if err != nil {
@@ -356,26 +304,11 @@ func (s *svc) waitForManualOrCallback(
 	}
 }
 
-func (s *svc) saveCredential() error {
-	target := filepath.Join(utils.ConfigDir(), DefaultCredentialFile)
-	if err := utils.WriteEncryptedFile(target, []byte(s.Credential), 0o600); err != nil {
-		slog.Error(cacheCredFailed, "file", target, "error", err)
-		return fmt.Errorf("%s: %w", cacheCredFailed, err)
-	}
-	slog.Debug("Credential cached to file", "file", target)
-	return nil
-}
-
-func (s *svc) saveToken(token *oauth2.Token) error {
-	data, err := json.Marshal(token)
-	if err != nil {
-		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
-	}
-	target := filepath.Join(utils.ConfigDir(), DefaultTokenFile)
+func saveEncryptedFile(data []byte, fname, errMsg string) error {
+	target := filepath.Join(utils.ConfigDir(), fname)
 	if err := utils.WriteEncryptedFile(target, data, 0o600); err != nil {
-		slog.Error(cacheTokenFailed, "file", target, "error", err)
-		return fmt.Errorf("%s: %w", cacheTokenFailed, err)
+		return fmt.Errorf("%s (%s): %w", errMsg, target, err)
 	}
-	slog.Debug("Token cached to file", "file", target)
+	slog.Debug("Saved encrypted file", "file", target)
 	return nil
 }
