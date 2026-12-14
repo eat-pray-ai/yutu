@@ -28,10 +28,11 @@ func TestNewY2BService(t *testing.T) {
 	credential := validCredentialJSON("http://localhost")
 	credB64 := base64.StdEncoding.EncodeToString([]byte(credential))
 	tokenB64 := base64.StdEncoding.EncodeToString([]byte(tokenJSON))
-	wantOAuthCfg, err := google.ConfigFromJSON([]byte(credential), Scopes...)
+	wantOAuthCfg, err := google.ConfigFromJSON([]byte(credential), DefaultScopes...)
 	if err != nil {
 		t.Fatalf("ConfigFromJSON() error = %v", err)
 	}
+	wantOAuthCfg.RedirectURL = DefaultRedirectURL
 	wantToken := &oauth2.Token{AccessToken: "test"}
 
 	rootDir, _ := os.Getwd()
@@ -67,7 +68,14 @@ func TestNewY2BService(t *testing.T) {
 			want: &svc{
 				oauthConfig: wantOAuthCfg,
 				credData:    []byte(credential),
-				token:       wantToken,
+				credMeta: sourceMeta{
+					source: "inline",
+				},
+				token: wantToken,
+				tokenMeta: sourceMeta{
+					source: "inline",
+				},
+				scopes:      DefaultScopes,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -89,7 +97,14 @@ func TestNewY2BService(t *testing.T) {
 			want: &svc{
 				oauthConfig: wantOAuthCfg,
 				credData:    []byte(credential),
-				token:       wantToken,
+				credMeta: sourceMeta{
+					source: "inline",
+				},
+				token: wantToken,
+				tokenMeta: sourceMeta{
+					source: "inline",
+				},
+				scopes:      DefaultScopes,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -111,7 +126,16 @@ func TestNewY2BService(t *testing.T) {
 			want: &svc{
 				oauthConfig: wantOAuthCfg,
 				credData:    []byte(credential),
-				token:       wantToken,
+				credMeta: sourceMeta{
+					source: "file",
+					path:   absCred,
+				},
+				token: wantToken,
+				tokenMeta: sourceMeta{
+					source: "file",
+					path:   absToken,
+				},
+				scopes:      DefaultScopes,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
@@ -126,6 +150,7 @@ func TestNewY2BService(t *testing.T) {
 				opts: []Option{WithContext(t.Context())},
 			},
 			want: &svc{
+				scopes:      DefaultScopes,
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,

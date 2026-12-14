@@ -92,7 +92,7 @@ func init() {
 			mcpConfig.Auth = &cobramcp.AuthConfig{
 				TokenVerifier: auth.GoogleTokenVerifier,
 				BearerOptions: &sdkauth.RequireBearerTokenOptions{
-					Scopes: auth.Scopes,
+					Scopes: auth.DefaultScopes,
 				},
 				AuthorizationServers: []string{"https://accounts.google.com"},
 			}
@@ -112,8 +112,8 @@ type setupOpts struct {
 
 func (o *setupOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&o.agents, "agents", "a", nil, agentsUsage)
-	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, credUsage)
-	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, tokenUsage)
+	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, auth.CredUsage)
+	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, auth.TokenUsage)
 	_ = c.MarkFlagRequired("agents")
 }
 

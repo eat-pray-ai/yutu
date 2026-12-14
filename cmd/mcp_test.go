@@ -122,10 +122,10 @@ func TestMCPCmdPreRunE_AuthConfig(t *testing.T) {
 				if mcpConfig.Auth.BearerOptions == nil {
 					t.Fatal("mcpConfig.Auth.BearerOptions = nil, want non-nil")
 				}
-				if !slices.Equal(mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes) {
+				if !slices.Equal(mcpConfig.Auth.BearerOptions.Scopes, auth.DefaultScopes) {
 					t.Errorf(
 						"BearerOptions.Scopes = %v, want %v",
-						mcpConfig.Auth.BearerOptions.Scopes, auth.Scopes,
+						mcpConfig.Auth.BearerOptions.Scopes, auth.DefaultScopes,
 					)
 				}
 				if want := []string{"https://accounts.google.com"}; !slices.Equal(

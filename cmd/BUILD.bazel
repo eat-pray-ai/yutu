@@ -21,7 +21,6 @@ go_library(
     deps = [
         "//pkg",
         "//pkg/auth",
-        "//pkg/common",
         "//pkg/utils",
         "@com_github_eat_pray_ai_cobra_mcp//:cobra-mcp",
         "@com_github_modelcontextprotocol_go_sdk//auth",

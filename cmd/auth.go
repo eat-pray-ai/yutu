@@ -10,7 +10,6 @@ import (
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/auth"
-	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"github.com/spf13/cobra"
 )
@@ -18,8 +17,6 @@ import (
 const (
 	authShort    = "Authenticate with YouTube APIs"
 	authLong     = "Authenticate with YouTube APIs to access and manage YouTube resources."
-	credUsage    = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
-	tokenUsage   = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
 	browserUsage = "Open browser automatically"
 )
 
@@ -35,10 +32,10 @@ type authOpts struct {
 
 func (o *authOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringVarP(
-		&o.credential, "credential", "c", auth.DefaultCredentialFile, credUsage,
+		&o.credential, "credential", "c", auth.DefaultCredentialFile, auth.CredUsage,
 	)
 	c.Flags().StringVarP(
-		&o.token, "token", "t", auth.DefaultTokenFile, tokenUsage,
+		&o.token, "token", "t", auth.DefaultTokenFile, auth.TokenUsage,
 	)
 	c.Flags().BoolVarP(&o.browser, "browser", "b", true, browserUsage)
 }
@@ -63,7 +60,6 @@ func newAuthCmd() *cobra.Command {
 				auth.WithContext(c.Context()),
 				auth.WithCredential(opts.credential, pkg.Root.FS()),
 				auth.WithToken(opts.token, pkg.Root.FS()),
-				auth.WithRedirectURL(common.DefaultRedirectURL),
 				auth.WithBrowser(opts.browser),
 				auth.WithSaveCredential(true),
 			).GetService(); err != nil {

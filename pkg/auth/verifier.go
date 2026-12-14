@@ -5,62 +5,39 @@ package auth
 
 import (
 	"context"
-	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"golang.org/x/oauth2"
+	goauth2 "google.golang.org/api/oauth2/v2"
+	"google.golang.org/api/option"
 )
 
-const defaultTokenInfoURL = "https://oauth2.googleapis.com/tokeninfo"
-
-// NewGoogleTokenVerifier returns a TokenVerifier that validates Google OAuth
-// access tokens by calling the given tokeninfo endpoint. Use
-// GoogleTokenVerifier for production (calls Google's endpoint directly).
-func NewGoogleTokenVerifier(tokenInfoURL string) sdkauth.TokenVerifier {
-	return func(ctx context.Context, token string, req *http.Request) (*sdkauth.TokenInfo, error) {
-		url := fmt.Sprintf("%s?access_token=%s", tokenInfoURL, token)
-		httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", sdkauth.ErrInvalidToken, err)
-		}
-
-		resp, err := http.DefaultClient.Do(httpReq)
-		if err != nil {
-			return nil, fmt.Errorf("%w: %w", sdkauth.ErrInvalidToken, err)
-		}
-		defer func() { _ = resp.Body.Close() }()
-
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf(
-				"%w: tokeninfo returned %d", sdkauth.ErrInvalidToken, resp.StatusCode,
-			)
-		}
-
-		var result struct {
-			ExpiresIn int64  `json:"expires_in,string"`
-			Scope     string `json:"scope"`
-			Sub       string `json:"sub"`
-			Error     string `json:"error"`
-		}
-		if err := json.UnmarshalRead(resp.Body, &result); err != nil {
-			return nil, fmt.Errorf("%w: %w", sdkauth.ErrInvalidToken, err)
-		}
-		if result.Error != "" {
-			return nil, fmt.Errorf("%w: %s", sdkauth.ErrInvalidToken, result.Error)
-		}
-
-		return &sdkauth.TokenInfo{
-			Scopes:     strings.Fields(result.Scope),
-			Expiration: time.Now().Add(time.Duration(result.ExpiresIn) * time.Second),
-			UserID:     result.Sub,
-			Extra:      map[string]any{"access_token": token},
-		}, nil
+func fetchTokenInfo(
+	ctx context.Context, accessToken string,
+) (*goauth2.Tokeninfo, error) {
+	oauthSvc, err := goauth2.NewService(ctx, option.WithHTTPClient(oauth2.NewClient(ctx, nil)))
+	if err != nil {
+		return nil, err
 	}
+	return oauthSvc.Tokeninfo().AccessToken(accessToken).Context(ctx).Do()
 }
 
-// GoogleTokenVerifier is a production TokenVerifier that validates tokens
-// against Google's tokeninfo endpoint.
-var GoogleTokenVerifier = NewGoogleTokenVerifier(defaultTokenInfoURL)
+func GoogleTokenVerifier(
+	ctx context.Context, token string, req *http.Request,
+) (*sdkauth.TokenInfo, error) {
+	result, err := fetchTokenInfo(ctx, token)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", sdkauth.ErrInvalidToken, err)
+	}
+
+	return &sdkauth.TokenInfo{
+		Scopes:     strings.Fields(result.Scope),
+		Expiration: time.Now().Add(time.Duration(result.ExpiresIn) * time.Second),
+		UserID:     result.UserId,
+		Extra:      map[string]any{"access_token": token},
+	}, nil
+}

@@ -5,15 +5,19 @@ package auth
 
 import (
 	"bufio"
+	"cmp"
 	_ "embed"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -24,12 +28,12 @@ import (
 )
 
 const (
-	createSvcFailed    = "failed to create YouTube service"
-	parseUrlFailed     = "failed to parse redirect URL"
-	stateMatchFailed   = "state doesn't match, possible CSRF attack"
-	readPromptFailed   = "failed to read prompt"
-	exchangeFailed     = "failed to exchange token"
-	listenFailed       = "failed to start web server"
+	createSvcFailed  = "failed to create YouTube service"
+	parseUrlFailed   = "failed to parse redirect URL"
+	stateMatchFailed = "state doesn't match, possible CSRF attack"
+	readPromptFailed = "failed to read prompt"
+	exchangeFailed   = "failed to exchange token"
+	listenFailed     = "failed to start web server"
 	saveCredFailed   = "failed to save client secret"
 	saveTokenFailed  = "failed to save token"
 	parseTokenFailed = "failed to parse token"
@@ -39,6 +43,8 @@ const (
 	browserOpenedHint = "Your browser has been opened to an authorization URL. yutu will resume once authorization has been provided.\n%s\n"
 	openBrowserHint   = "It seems that your browser is not open. Go to the following link in your browser:\n%s\n"
 	manualInputHint   = "\nPaste the full redirect URL (e.g. '%s/?state=...&code=...') below:\n"
+
+	revokeURL = "https://oauth2.googleapis.com/revoke"
 )
 
 var ErrAuthRequired = errors.New("interactive authentication required")
@@ -49,11 +55,80 @@ var ErrAuthRequired = errors.New("interactive authentication required")
 //go:embed authorized.html
 var authorizedPage []byte
 
-// Scopes is the set of YouTube OAuth scopes required by yutu.
-var Scopes = []string{
+// DefaultScopes is the default set of YouTube OAuth scopes requested by yutu.
+var DefaultScopes = []string{
 	youtube.YoutubeScope,
 	youtube.YoutubeForceSslScope,
 	youtube.YoutubeChannelMembershipsCreatorScope,
+}
+
+var scopeNames = map[string]string{
+	"Youtube":                   youtube.YoutubeScope,
+	"Readonly":                  youtube.YoutubeReadonlyScope,
+	"ForceSsl":                  youtube.YoutubeForceSslScope,
+	"ChannelMembershipsCreator": youtube.YoutubeChannelMembershipsCreatorScope,
+	"Upload":                    youtube.YoutubeUploadScope,
+	"Partner":                   youtube.YoutubepartnerScope,
+	"PartnerChannelAudit":       youtube.YoutubepartnerChannelAuditScope,
+}
+
+var (
+	ScopeNames        = slices.Sorted(maps.Keys(scopeNames))
+	DefaultScopeNames = formatScopes(DefaultScopes)
+)
+
+func formatScopes(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, len(raw))
+	for i, s := range raw {
+		out[i] = s
+		for name, u := range scopeNames {
+			if u == s {
+				out[i] = name
+				break
+			}
+		}
+	}
+	return out
+}
+
+func ResolveScopes(scopes []string) ([]string, error) {
+	var resolved []string
+	for _, raw := range scopes {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		canonical, ok := scopeNames[trimmed]
+		if !ok {
+			return nil, fmt.Errorf(
+				"unsupported scope %q: choose from %s",
+				trimmed, strings.Join(ScopeNames, ", "),
+			)
+		}
+		if !slices.Contains(resolved, canonical) {
+			resolved = append(resolved, canonical)
+		}
+	}
+	if len(resolved) == 0 {
+		return nil, errors.New("scopes cannot be empty")
+	}
+	return resolved, nil
+}
+
+type Status struct {
+	ClientID            string     `json:"client_id,omitempty" yaml:"client_id,omitempty"`
+	Credential          string     `json:"credential" yaml:"credential"`
+	CredentialEncrypted bool       `json:"credential_encrypted,omitzero" yaml:"credential_encrypted,omitempty"`
+	CredentialError     string     `json:"credential_error,omitempty" yaml:"credential_error,omitempty"`
+	Token               string     `json:"token" yaml:"token"`
+	TokenEncrypted      bool       `json:"token_encrypted,omitzero" yaml:"token_encrypted,omitempty"`
+	TokenError          string     `json:"token_error,omitempty" yaml:"token_error,omitempty"`
+	Status              string     `json:"status" yaml:"status"`
+	Expiry              *time.Time `json:"expiry,omitzero" yaml:"expiry,omitempty"`
+	Scopes              []string   `json:"scopes,omitempty" yaml:"scopes,omitempty"`
 }
 
 func (s *svc) GetService() (*youtube.Service, error) {
@@ -74,7 +149,7 @@ func (s *svc) GetService() (*youtube.Service, error) {
 }
 
 func (s *svc) refreshClient() (*http.Client, error) {
-	if s.token.Valid() {
+	if !s.forceLogin && s.token.Valid() {
 		if s.oauthConfig != nil {
 			return s.oauthConfig.Client(s.ctx, s.token), nil
 		}
@@ -91,7 +166,7 @@ func (s *svc) refreshClient() (*http.Client, error) {
 
 	var newToken *oauth2.Token
 	err := s.tokenErr
-	if s.token != nil {
+	if !s.forceLogin && s.token != nil {
 		newToken, err = s.oauthConfig.TokenSource(s.ctx, s.token).Token()
 	}
 	if newToken == nil {
@@ -310,5 +385,126 @@ func saveEncryptedFile(data []byte, fname, errMsg string) error {
 		return fmt.Errorf("%s (%s): %w", errMsg, target, err)
 	}
 	slog.Debug("Saved encrypted file", "file", target)
+	return nil
+}
+
+func (s *svc) Status() (*Status, error) {
+	st := &Status{
+		Credential:          s.credMeta.display(),
+		CredentialEncrypted: s.credMeta.encrypted,
+		Token:               s.tokenMeta.display(),
+		TokenEncrypted:      s.tokenMeta.encrypted,
+	}
+	if s.oauthConfig != nil {
+		st.ClientID = s.oauthConfig.ClientID
+	}
+	if s.credErr != nil && s.credMeta.source != "missing" {
+		st.CredentialError = s.credErr.Error()
+	}
+	if s.tokenErr != nil {
+		st.TokenError = s.tokenErr.Error()
+	}
+
+	var activeToken *oauth2.Token
+	switch {
+	case s.tokenErr != nil:
+		st.Status = "invalid"
+	case s.token == nil:
+		st.Status = "missing"
+	case s.token.AccessToken == "" && s.token.RefreshToken == "":
+		st.Status = "invalid"
+	case s.token.Valid():
+		st.Status = "valid"
+		activeToken = s.token
+	case s.token.RefreshToken != "":
+		st.Status = "expired (refreshable)"
+		if s.oauthConfig != nil {
+			if refreshed, err := s.oauthConfig.TokenSource(s.ctx, s.token).Token(); err == nil &&
+				refreshed != nil && refreshed.AccessToken != "" {
+				activeToken = refreshed
+			}
+		}
+	default:
+		st.Status = "expired"
+	}
+
+	if s.token != nil && !s.token.Expiry.IsZero() {
+		st.Expiry = new(s.token.Expiry)
+	}
+
+	if activeToken != nil {
+		if info, err := fetchTokenInfo(s.ctx, activeToken.AccessToken); err != nil {
+			slog.Debug("failed to inspect tokeninfo", "error", err)
+		} else {
+			st.Scopes = formatScopes(strings.Fields(info.Scope))
+		}
+	}
+
+	return st, nil
+}
+
+// Logout revokes the current token (best-effort) and deletes stored token files.
+func (s *svc) Logout() error {
+	var tokenRevoked bool
+	if s.token != nil {
+		if tok := cmp.Or(s.token.RefreshToken, s.token.AccessToken); tok != "" {
+			if err := s.revokeToken(tok); err != nil {
+				slog.Warn("failed to revoke token", "error", err)
+			} else {
+				tokenRevoked = true
+			}
+		}
+	} else if s.tokenErr != nil && s.tokenMeta.source == "file" {
+		slog.Warn("skipped token revocation", "error", s.tokenErr)
+	}
+
+	candidates := []string{filepath.Join(utils.ConfigDir(), DefaultTokenFile)}
+	if s.tokenMeta.source == "file" && s.tokenMeta.path != "" {
+		candidates = append(candidates, s.tokenMeta.path)
+	}
+	if cwdTok, err := filepath.Abs(DefaultTokenFile); err == nil {
+		candidates = append(candidates, cwdTok)
+	}
+
+	var errs error
+	var removedFiles []string
+	for _, path := range candidates {
+		if err := os.Remove(path); err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				errs = errors.Join(errs, err)
+			}
+			continue
+		}
+		removedFiles = append(removedFiles, path)
+	}
+
+	_, _ = fmt.Fprintf(
+		s.out, "Token revoked: %t\nRemoved files: %s\n",
+		tokenRevoked, cmp.Or(strings.Join(removedFiles, ", "), "none"),
+	)
+
+	return errs
+}
+
+func (s *svc) revokeToken(tok string) error {
+	form := url.Values{"token": {tok}}
+	req, err := http.NewRequestWithContext(
+		s.ctx, http.MethodPost, revokeURL,
+		strings.NewReader(form.Encode()),
+	)
+	if err != nil {
+		return fmt.Errorf("token revocation failed: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := oauth2.NewClient(s.ctx, nil).Do(req)
+	if err != nil {
+		return fmt.Errorf("token revocation failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("token revocation failed: status %d", resp.StatusCode)
+	}
 	return nil
 }

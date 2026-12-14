@@ -12,6 +12,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,21 +30,39 @@ import (
 const (
 	DefaultCredentialFile = "client_secret.json"
 	DefaultTokenFile      = "youtube.token.json"
+	DefaultRedirectURL    = "http://localhost:8216"
 
-	authHint = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
+	CredUsage  = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
+	TokenUsage = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
+	authHint   = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
 
 	readTokenFailed        = "failed to read token"
 	readCredFailed         = "failed to read client secret"
 	defaultCallbackTimeout = 2 * time.Minute
 )
 
+type sourceMeta struct {
+	source    string
+	path      string
+	encrypted bool
+}
+
+func (m sourceMeta) display() string {
+	if m.source == "file" && m.path != "" {
+		return m.path
+	}
+	return cmp.Or(m.source, "missing")
+}
+
 type svc struct {
 	oauthConfig  *oauth2.Config
 	credData     []byte
 	credErr      error
+	credMeta     sourceMeta
 	token        *oauth2.Token
 	tokenErr     error
-	redirectURL  string
+	tokenMeta    sourceMeta
+	scopes       []string
 	timeout      time.Duration
 	in           io.Reader
 	out          io.Writer
@@ -53,6 +72,7 @@ type svc struct {
 	browser      bool
 	interactive  bool
 	saveCred     bool
+	forceLogin   bool
 
 	ctx   context.Context
 	state string
@@ -60,6 +80,8 @@ type svc struct {
 
 type Svc interface {
 	GetService() (*youtube.Service, error)
+	Status() (*Status, error)
+	Logout() error
 }
 
 type Option func(*svc)
@@ -67,6 +89,7 @@ type Option func(*svc)
 func NewY2BService(opts ...Option) Svc {
 	s := &svc{
 		ctx:         context.Background(),
+		scopes:      DefaultScopes,
 		timeout:     defaultCallbackTimeout,
 		in:          os.Stdin,
 		out:         os.Stdout,
@@ -85,15 +108,6 @@ func WithContext(ctx context.Context) Option {
 	}
 }
 
-func WithRedirectURL(url string) Option {
-	return func(s *svc) {
-		s.redirectURL = url
-		if s.oauthConfig != nil && url != "" {
-			s.oauthConfig.RedirectURL = url
-		}
-	}
-}
-
 func WithCallbackTimeout(timeout time.Duration) Option {
 	return func(s *svc) {
 		s.timeout = timeout
@@ -103,10 +117,7 @@ func WithCallbackTimeout(timeout time.Duration) Option {
 func WithIO(in io.Reader, out io.Writer) Option {
 	return func(s *svc) {
 		s.in = in
-		if out == nil {
-			out = io.Discard
-		}
-		s.out = out
+		s.out = cmp.Or(out, io.Discard)
 	}
 }
 
@@ -125,6 +136,24 @@ func WithInteractive(interactive bool) Option {
 func WithSaveCredential(save bool) Option {
 	return func(s *svc) {
 		s.saveCred = save
+	}
+}
+
+func WithScopes(scopes []string) Option {
+	return func(s *svc) {
+		if len(scopes) == 0 {
+			scopes = DefaultScopes
+		}
+		s.scopes = scopes
+		if s.oauthConfig != nil {
+			s.oauthConfig.Scopes = scopes
+		}
+	}
+}
+
+func WithForceLogin(force bool) Option {
+	return func(s *svc) {
+		s.forceLogin = force
 	}
 }
 
@@ -167,57 +196,74 @@ func (s *svc) openURL(url string) (err error) {
 	return err
 }
 
-func readAuthFile(path string, fsys fs.FS) (data []byte, absPath string, err error) {
-	absPath, relPath := utils.ResolveFSPath(*pkg.RootDir, path)
-	if fsys != nil && fs.ValidPath(relPath) {
-		info, statErr := fs.Stat(fsys, relPath)
-		if statErr != nil || info.IsDir() {
-			return nil, absPath, fs.ErrNotExist
-		}
-		data, err = fs.ReadFile(fsys, relPath)
-	} else {
-		info, statErr := os.Stat(absPath)
-		if statErr != nil || info.IsDir() {
-			return nil, absPath, fs.ErrNotExist
-		}
-		data, err = os.ReadFile(absPath)
-	}
-	if err != nil {
-		return nil, absPath, err
-	}
-	data, err = utils.Decrypt(data)
-	return data, absPath, err
+type authInput struct {
+	content   string
+	source    string
+	path      string
+	encrypted bool
 }
 
-func loadAuthInput(explicit, defaultFile string, fsys fs.FS) (content, filePath string, err error) {
+func readAuthFile(path string, fsys fs.FS) (authInput, error) {
+	absPath, relPath := utils.ResolveFSPath(*pkg.RootDir, path)
+	in := authInput{source: "file", path: absPath}
+
+	if fsys == nil || !fs.ValidPath(relPath) {
+		fsys = os.DirFS(filepath.Dir(absPath))
+		relPath = filepath.Base(absPath)
+	}
+	info, err := fs.Stat(fsys, relPath)
+	if err != nil || info.IsDir() {
+		return in, fs.ErrNotExist
+	}
+	data, err := fs.ReadFile(fsys, relPath)
+	if err != nil {
+		return in, err
+	}
+	in.encrypted = utils.IsEncrypted(data)
+	data, err = utils.Decrypt(data)
+	in.content = string(data)
+	return in, err
+}
+
+func loadAuthInput(explicit, defaultFile string, fromEnv bool, fsys fs.FS) (authInput, error) {
 	if explicit != "" {
-		data, absPath, readErr := readAuthFile(explicit, fsys)
+		in, readErr := readAuthFile(explicit, fsys)
 		if !errors.Is(readErr, fs.ErrNotExist) {
-			return string(data), absPath, readErr
+			return in, readErr
 		}
 		if strings.HasSuffix(explicit, ".json") {
-			return "", absPath, os.ErrNotExist
+			return authInput{source: "missing", path: in.path}, os.ErrNotExist
+		}
+		src := "inline"
+		if fromEnv {
+			src = "env"
 		}
 		decoded, decodeErr := utils.DecodeInlineJSON(explicit)
 		if decodeErr == nil {
-			return decoded, "", nil
+			return authInput{content: decoded, source: src}, nil
 		}
-		return "", "", decodeErr
+		return authInput{source: src}, decodeErr
 	}
 
 	cfgPath := filepath.Join(utils.ConfigDir(), defaultFile)
 	for _, candidate := range []string{cfgPath, defaultFile} {
-		if data, absPath, readErr := readAuthFile(candidate, fsys); !errors.Is(readErr, fs.ErrNotExist) {
-			return string(data), absPath, readErr
+		if in, readErr := readAuthFile(candidate, fsys); !errors.Is(readErr, fs.ErrNotExist) {
+			return in, readErr
 		}
 	}
-	return "", cfgPath, os.ErrNotExist
+	return authInput{source: "missing"}, os.ErrNotExist
 }
 
 func WithCredential(cred string, fsys fs.FS) Option {
 	return func(s *svc) {
+		fromEnv := cred == "" && os.Getenv("YUTU_CREDENTIAL") != ""
 		explicit := cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"))
-		content, filePath, err := loadAuthInput(explicit, DefaultCredentialFile, fsys)
+		in, err := loadAuthInput(explicit, DefaultCredentialFile, fromEnv, fsys)
+		s.credMeta = sourceMeta{
+			source:    in.source,
+			path:      in.path,
+			encrypted: in.encrypted,
+		}
 		if err != nil {
 			switch {
 			case errors.Is(err, os.ErrNotExist) && explicit == "":
@@ -225,50 +271,57 @@ func WithCredential(cred string, fsys fs.FS) Option {
 					"%s: %s not found in %s or current directory",
 					readCredFailed, DefaultCredentialFile, utils.ConfigDir(),
 				)
-			case filePath != "":
+			case in.path != "":
 				s.credErr = fmt.Errorf("%s: %w", readCredFailed, err)
 			default:
 				s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
 			}
 			return
 		}
-		cfg, err := google.ConfigFromJSON([]byte(content), Scopes...)
+		cfg, err := google.ConfigFromJSON([]byte(in.content), s.scopes...)
 		if err != nil {
 			s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
 			return
 		}
-		if s.redirectURL != "" {
-			cfg.RedirectURL = s.redirectURL
+		if u, err := url.Parse(cfg.RedirectURL); err != nil || u.Port() == "" {
+			cfg.RedirectURL = DefaultRedirectURL
 		}
 		s.oauthConfig = cfg
-		s.credData = []byte(content)
+		s.credData = []byte(in.content)
 	}
 }
 
 func WithToken(token string, fsys fs.FS) Option {
 	return func(s *svc) {
+		fromEnv := token == "" && os.Getenv("YUTU_TOKEN") != ""
 		explicit := cmp.Or(token, os.Getenv("YUTU_TOKEN"))
-		content, filePath, err := loadAuthInput(explicit, DefaultTokenFile, fsys)
+		in, err := loadAuthInput(explicit, DefaultTokenFile, fromEnv, fsys)
+		s.tokenMeta = sourceMeta{
+			source:    in.source,
+			path:      in.path,
+			encrypted: in.encrypted,
+		}
 		if err == nil {
-			var token oauth2.Token
-			if unmarshalErr := json.Unmarshal([]byte(content), &token); unmarshalErr != nil {
+			var tok oauth2.Token
+			if unmarshalErr := json.Unmarshal([]byte(in.content), &tok); unmarshalErr != nil {
 				s.tokenErr = unmarshalErr
 				slog.Warn(parseTokenFailed, "error", unmarshalErr)
 				return
 			}
-			s.token = &token
+			s.token = &tok
 			return
 		}
 		if errors.Is(err, os.ErrNotExist) {
 			return
 		}
-		if filePath != "" {
+		if in.path != "" {
 			s.tokenErr = err
-			slog.Warn(readTokenFailed, "path", filePath, "error", err)
+			slog.Warn(readTokenFailed, "path", in.path, "error", err)
 			return
 		}
 		if tok := strings.TrimSpace(explicit); tok != "" && !strings.HasPrefix(tok, "{") {
 			s.token = &oauth2.Token{AccessToken: tok}
+			s.tokenMeta.source = "access_token"
 			return
 		}
 		s.tokenErr = err

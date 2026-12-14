@@ -23,8 +23,6 @@ import (
 
 type ServiceProvider func(context.Context) (*youtube.Service, error)
 
-const DefaultRedirectURL = "http://localhost:8216"
-
 var DefaultServiceProvider ServiceProvider = defaultYouTubeService
 
 func SetDefaultServiceProvider(provider ServiceProvider) {
@@ -96,7 +94,6 @@ func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 	svc, err := auth.NewY2BService(
 		auth.WithCredential("", pkg.Root.FS()),
 		auth.WithToken("", pkg.Root.FS()),
-		auth.WithRedirectURL(DefaultRedirectURL),
 	).GetService()
 	if err != nil {
 		return nil, fmt.Errorf("failed to create YouTube service: %w", err)

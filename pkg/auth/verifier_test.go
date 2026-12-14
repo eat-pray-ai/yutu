@@ -4,6 +4,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json/v2"
 	"errors"
 	"net/http"
@@ -11,17 +12,18 @@ import (
 	"testing"
 
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
+	"golang.org/x/oauth2"
 )
 
-func TestNewGoogleTokenVerifier(t *testing.T) {
+func TestGoogleTokenVerifier(t *testing.T) {
 	tests := []struct {
-		name        string
-		token       string
-		handler     http.HandlerFunc
-		wantErr     error
-		wantUserID  string
-		wantScopes  int
-		wantRawTok  string
+		name       string
+		token      string
+		handler    http.HandlerFunc
+		wantErr    error
+		wantUserID string
+		wantScopes int
+		wantRawTok string
 	}{
 		{
 			name:  "valid token",
@@ -35,9 +37,9 @@ func TestNewGoogleTokenVerifier(t *testing.T) {
 				}
 				_ = json.MarshalWrite(
 					w, map[string]any{
-						"expires_in": "3600",
+						"expires_in": 3600,
 						"scope":      "https://www.googleapis.com/auth/youtube https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/youtube.channel-memberships.creator",
-						"sub":        "user-123",
+						"user_id":    "user-123",
 					},
 				)
 			},
@@ -67,10 +69,15 @@ func TestNewGoogleTokenVerifier(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				ts := httptest.NewTestServer(t, tt.handler)
-				ts.Start()
-				verifier := NewGoogleTokenVerifier(ts.URL)
-				info, err := verifier(t.Context(), tt.token, nil)
+				client := &http.Client{
+					Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+						rec := httptest.NewRecorder()
+						tt.handler(rec, r)
+						return rec.Result(), nil
+					}),
+				}
+				ctx := context.WithValue(t.Context(), oauth2.HTTPClient, client)
+				info, err := GoogleTokenVerifier(ctx, tt.token, nil)
 				if tt.wantErr != nil {
 					if !errors.Is(err, tt.wantErr) {
 						t.Fatalf("verifier() error = %v, want %v", err, tt.wantErr)

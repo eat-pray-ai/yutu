@@ -4,7 +4,9 @@
 package auth
 
 import (
+	"bytes"
 	"encoding/json/v2"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -246,5 +248,63 @@ func TestSvc_SaveCredential(t *testing.T) {
 	}
 	if string(s2.credData) != cred {
 		t.Errorf("reloaded credData = %q, want %q", s2.credData, cred)
+	}
+}
+
+func TestSvc_StatusAndLogout_KeyBackend(t *testing.T) {
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_TOKEN", "")
+	t.Chdir(t.TempDir())
+
+	keyring.MockInitWithError(errors.New("keyring unavailable"))
+	t.Cleanup(keyring.MockInit)
+
+	cfgDir := filepath.Join(xdg, "yutu")
+	credPath := filepath.Join(cfgDir, DefaultCredentialFile)
+	tokPath := filepath.Join(cfgDir, DefaultTokenFile)
+	keyPath := filepath.Join(cfgDir, ".key")
+
+	if err := utils.WriteEncryptedFile(credPath, []byte(validCredentialJSON("http://localhost")), 0o600); err != nil {
+		t.Fatalf("WriteEncryptedFile(cred) error = %v", err)
+	}
+	if err := utils.WriteEncryptedFile(tokPath, []byte(`{"access_token":"file-key-token"}`), 0o600); err != nil {
+		t.Fatalf("WriteEncryptedFile(tok) error = %v", err)
+	}
+
+	st, err := NewY2BService(
+		WithContext(t.Context()),
+		WithCredential("", nil),
+		WithToken("", nil),
+	).Status()
+	if err != nil {
+		t.Fatalf("Status() error = %v", err)
+	}
+	if st.Credential != credPath || !st.CredentialEncrypted || st.Token != tokPath || !st.TokenEncrypted {
+		t.Errorf("Status() = %+v, want encrypted config files", st)
+	}
+
+	var out bytes.Buffer
+	err = NewY2BService(
+		WithContext(t.Context()),
+		WithToken("", nil),
+		WithIO(nil, &out),
+	).Logout()
+	if err != nil {
+		t.Fatalf("Logout() error = %v", err)
+	}
+	outStr := out.String()
+	if !strings.Contains(outStr, tokPath) {
+		t.Errorf("Logout() output missing %q:\n%s", tokPath, outStr)
+	}
+	if _, statErr := os.Stat(tokPath); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("expected token file deleted, stat err = %v", statErr)
+	}
+	if _, statErr := os.Stat(credPath); statErr != nil {
+		t.Errorf("expected encrypted client secret preserved, stat err = %v", statErr)
+	}
+	if _, statErr := os.Stat(keyPath); statErr != nil {
+		t.Errorf("expected fallback .key file preserved, stat err = %v", statErr)
 	}
 }
