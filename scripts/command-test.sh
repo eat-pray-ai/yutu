@@ -50,6 +50,9 @@ echo "======= agent ======="
 
 echo "======= auth ======="
 "$YUTU_PATH" auth --help
+"$YUTU_PATH" auth login --help
+"$YUTU_PATH" auth logout --help
+"$YUTU_PATH" auth status --help
 
 echo "======= mcp ======="
 "$YUTU_PATH" mcp --help

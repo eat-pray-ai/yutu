@@ -8,6 +8,7 @@ go_library(
     deps = [
         "//cmd",
         "//cmd/agent",
+        "//cmd/auth",
         "//cmd/resources",
         "@com_github_spf13_cobra//:cobra",
     ],

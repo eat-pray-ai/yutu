@@ -8,6 +8,7 @@ import (
 
 	"github.com/eat-pray-ai/yutu/cmd"
 	_ "github.com/eat-pray-ai/yutu/cmd/agent"
+	_ "github.com/eat-pray-ai/yutu/cmd/auth"
 	_ "github.com/eat-pray-ai/yutu/cmd/resources"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"

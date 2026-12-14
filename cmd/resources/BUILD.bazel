@@ -46,6 +46,7 @@ go_test(
         ":resources",
         "//cmd",
         "//cmd/agent",
+        "//cmd/auth",
         "@com_github_spf13_cobra//:cobra",
         "@com_github_spf13_pflag//:pflag",
     ],

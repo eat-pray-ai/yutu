@@ -1,0 +1,21 @@
+load("@rules_go//go:def.bzl", "go_library")
+
+go_library(
+    name = "auth",
+    srcs = [
+        "auth.go",
+        "login.go",
+        "logout.go",
+        "status.go",
+    ],
+    importpath = "github.com/eat-pray-ai/yutu/cmd/auth",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//cmd",
+        "//pkg",
+        "//pkg/auth",
+        "//pkg/utils",
+        "@com_github_jedib0t_go_pretty_v6//table",
+        "@com_github_spf13_cobra//:cobra",
+    ],
+)

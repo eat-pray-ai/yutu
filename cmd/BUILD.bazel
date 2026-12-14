@@ -3,7 +3,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 go_library(
     name = "cmd",
     srcs = [
-        "auth.go",
         "mcp.go",
         "root.go",
         "version.go",
@@ -19,7 +18,6 @@ go_library(
         "Builder": "{STABLE_Builder}",
     },
     deps = [
-        "//pkg",
         "//pkg/auth",
         "//pkg/utils",
         "@com_github_eat_pray_ai_cobra_mcp//:cobra-mcp",
