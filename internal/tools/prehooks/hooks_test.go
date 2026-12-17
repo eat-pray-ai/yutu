@@ -237,6 +237,30 @@ func TestRunner_SyncGoWorkVersion(t *testing.T) {
 	})
 }
 
+func TestRunner_CheckGoFmt(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, dir, "go.mod", "module example.com/test\n\ngo 1.24.0\n")
+	mustWrite(t, dir, "main.go", "package main\n\nfunc main() {}\n")
+
+	r, _ := newTestRunner(dir)
+	t.Run("already formatted", func(t *testing.T) {
+		if err := r.checkGoFmt(); err != nil {
+			t.Fatalf("checkGoFmt() unexpected error: %v", err)
+		}
+	})
+
+	t.Run("unformatted file", func(t *testing.T) {
+		mustWrite(t, dir, "main.go", "package main\nfunc   main( ){\n}\n")
+		err := r.checkGoFmt()
+		if err == nil || !strings.Contains(err.Error(), "main.go") {
+			t.Fatalf("checkGoFmt() error = %v, want formatted file error mentioning main.go", err)
+		}
+		if err := r.checkGoFmt(); err != nil {
+			t.Fatalf("checkGoFmt() after formatting error = %v", err)
+		}
+	})
+}
+
 func TestRunner_ApplyLicenseHeaders(t *testing.T) {
 	t.Run("skips when addlicense not in PATH", func(t *testing.T) {
 		t.Setenv("PATH", t.TempDir())

@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -181,6 +182,10 @@ func (r *runner) preCommit() error {
 	}
 
 	if matchesAny(changed, reGoTrigger) {
+		if err := r.checkGoFmt(); err != nil {
+			return err
+		}
+
 		r.info("Checking go mod tidy...")
 		if err := r.runStreamed("go", "mod", "tidy"); err != nil {
 			return fmt.Errorf("run go mod tidy: %w", err)
@@ -335,6 +340,25 @@ func (r *runner) syncGoWorkVersion() error {
 		}
 	}
 	r.success("Go version (%s) is in sync across workspace modules.", goVer)
+	return nil
+}
+
+func (r *runner) checkGoFmt() error {
+	r.info("Running go fmt...")
+	var stdout bytes.Buffer
+	cmd := r.command("go", "fmt", "./...")
+	cmd.Stdout = &stdout
+	cmd.Stderr = r.stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("run go fmt: %w", err)
+	}
+	if formatted := splitLines(stdout.String()); len(formatted) > 0 {
+		return fmt.Errorf(
+			"go fmt formatted files (%s); please stage them before committing",
+			strings.Join(formatted, ", "),
+		)
+	}
+	r.success("Go files are properly formatted.")
 	return nil
 }
 
