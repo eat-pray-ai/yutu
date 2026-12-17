@@ -18,13 +18,13 @@ const (
 )
 
 type authOpts struct {
-	credential string
-	token      string
+	client string
+	token  string
 }
 
 func (o *authOpts) bindFlags(c *cobra.Command) {
 	c.PersistentFlags().StringVarP(
-		&o.credential, "credential", "c", auth.DefaultCredentialFile, auth.CredUsage,
+		&o.client, "client", "c", auth.DefaultClientFile, auth.ClientUsage,
 	)
 	c.PersistentFlags().StringVarP(
 		&o.token, "token", "t", auth.DefaultTokenFile, auth.TokenUsage,
@@ -46,14 +46,14 @@ func newAuthCmd() *cobra.Command {
 			if c.Name() == "auth" {
 				return nil
 			}
-			var credErr, tokErr error
-			opts.credential, credErr = utils.ResolveCredential(
-				c, "credential", "YUTU_CREDENTIAL", opts.credential,
+			var clientErr, tokErr error
+			opts.client, clientErr = utils.ResolveCredential(
+				c, "client", "YUTU_CLIENT", opts.client,
 			)
 			opts.token, tokErr = utils.ResolveCredential(
 				c, "token", "YUTU_TOKEN", opts.token,
 			)
-			return errors.Join(credErr, tokErr)
+			return errors.Join(clientErr, tokErr)
 		},
 		Run: func(c *cobra.Command, _ []string) {
 			_ = c.Help()

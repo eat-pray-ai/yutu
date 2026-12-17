@@ -151,8 +151,8 @@ func TestSetToolExecutionHook(t *testing.T) {
 }
 
 func TestSetupOpts_BuildAgentArgs(t *testing.T) {
-	opts := setupOpts{credential: "/tmp/cred.json", token: "/tmp/tok.json"}
-	env := []string{"--env", "YUTU_CREDENTIAL=/tmp/cred.json", "--env", "YUTU_TOKEN=/tmp/tok.json"}
+	opts := setupOpts{client: "/tmp/client.json", token: "/tmp/tok.json"}
+	env := []string{"--env", "YUTU_CLIENT=/tmp/client.json", "--env", "YUTU_TOKEN=/tmp/tok.json"}
 	tail := []string{"--", "yutu", "mcp", "-m", "stdio"}
 
 	tests := []struct {
@@ -238,7 +238,7 @@ func TestSetupCmd(t *testing.T) {
 	writeStub("codex", "echo 'boom' >&2; exit 1")
 	t.Setenv("PATH", binDir)
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_CLIENT", "")
 	t.Setenv("YUTU_TOKEN", "")
 	t.Chdir(t.TempDir())
 

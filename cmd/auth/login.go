@@ -53,13 +53,13 @@ func newLoginCmd(shared *authOpts) *cobra.Command {
 			}
 			if _, err := auth.NewY2BService(
 				auth.WithContext(c.Context()),
-				auth.WithCredential(shared.credential, pkg.Root.FS()),
+				auth.WithOAuthClient(shared.client, pkg.Root.FS()),
 				auth.WithToken(shared.token, pkg.Root.FS()),
 				auth.WithBrowser(opts.browser),
 				auth.WithIO(c.InOrStdin(), c.OutOrStdout()),
 				auth.WithScopes(scopes),
 				auth.WithForceLogin(true),
-				auth.WithSaveCredential(true),
+				auth.WithSaveOAuthClient(true),
 			).GetService(); err != nil {
 				return err
 			}

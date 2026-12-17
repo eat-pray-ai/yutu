@@ -33,12 +33,12 @@ const (
 	stateMatchFailed = "state doesn't match, possible CSRF attack"
 	readPromptFailed = "read prompt"
 	exchangeFailed   = "exchange token"
-	listenFailed     = "start web server"
-	saveCredFailed   = "save client secret"
-	saveTokenFailed  = "save token"
-	parseTokenFailed = "parse token"
-	parseCredFailed  = "parse client secret"
-	authTimeout      = "authorization timed out after %s"
+	listenFailed      = "start web server"
+	saveClientFailed  = "save client secret"
+	saveTokenFailed   = "save token"
+	parseTokenFailed  = "parse token"
+	parseClientFailed = "parse client secret"
+	authTimeout       = "authorization timed out after %s"
 
 	browserOpenedHint = "Your browser has been opened to an authorization URL. yutu will resume once authorization has been provided.\n%s\n"
 	openBrowserHint   = "It seems that your browser is not open. Go to the following link in your browser:\n%s\n"
@@ -119,16 +119,16 @@ func ResolveScopes(scopes []string) ([]string, error) {
 }
 
 type Status struct {
-	ClientID            string     `json:"client_id,omitempty" yaml:"client_id,omitempty"`
-	Credential          string     `json:"credential" yaml:"credential"`
-	CredentialEncrypted bool       `json:"credential_encrypted,omitzero" yaml:"credential_encrypted,omitempty"`
-	CredentialError     string     `json:"credential_error,omitempty" yaml:"credential_error,omitempty"`
-	Token               string     `json:"token" yaml:"token"`
-	TokenEncrypted      bool       `json:"token_encrypted,omitzero" yaml:"token_encrypted,omitempty"`
-	TokenError          string     `json:"token_error,omitempty" yaml:"token_error,omitempty"`
-	Status              string     `json:"status" yaml:"status"`
-	Expiry              *time.Time `json:"expiry,omitzero" yaml:"expiry,omitempty"`
-	Scopes              []string   `json:"scopes,omitempty" yaml:"scopes,omitempty"`
+	ClientID        string     `json:"client_id,omitempty" yaml:"client_id,omitempty"`
+	Client          string     `json:"client" yaml:"client"`
+	ClientEncrypted bool       `json:"client_encrypted,omitzero" yaml:"client_encrypted,omitempty"`
+	ClientError     string     `json:"client_error,omitempty" yaml:"client_error,omitempty"`
+	Token           string     `json:"token" yaml:"token"`
+	TokenEncrypted  bool       `json:"token_encrypted,omitzero" yaml:"token_encrypted,omitempty"`
+	TokenError      string     `json:"token_error,omitempty" yaml:"token_error,omitempty"`
+	Status          string     `json:"status" yaml:"status"`
+	Expiry          *time.Time `json:"expiry,omitzero" yaml:"expiry,omitempty"`
+	Scopes          []string   `json:"scopes,omitempty" yaml:"scopes,omitempty"`
 }
 
 func (s *svc) GetService() (*youtube.Service, error) {
@@ -140,8 +140,8 @@ func (s *svc) GetService() (*youtube.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", createSvcFailed, err)
 	}
-	if s.saveCred && len(s.credData) > 0 {
-		if err := saveEncryptedFile(s.credData, DefaultCredentialFile, saveCredFailed); err != nil {
+	if s.saveClient && len(s.clientData) > 0 {
+		if err := saveEncryptedFile(s.clientData, DefaultClientFile, saveClientFailed); err != nil {
 			return nil, err
 		}
 	}
@@ -156,12 +156,12 @@ func (s *svc) refreshClient() (*http.Client, error) {
 		return oauth2.NewClient(s.ctx, oauth2.StaticTokenSource(s.token)), nil
 	}
 
-	if s.credErr != nil {
-		slog.Error(s.credErr.Error(), "hint", authHint)
-		return nil, s.credErr
+	if s.clientErr != nil {
+		slog.Error(s.clientErr.Error(), "hint", authHint)
+		return nil, s.clientErr
 	}
 	if s.oauthConfig == nil {
-		return nil, fmt.Errorf("%s: missing client secret", parseCredFailed)
+		return nil, fmt.Errorf("%s: missing client secret", parseClientFailed)
 	}
 
 	var newToken *oauth2.Token
@@ -393,16 +393,16 @@ func saveEncryptedFile(data []byte, fname, errMsg string) error {
 
 func (s *svc) Status() (*Status, error) {
 	st := &Status{
-		Credential:          s.credMeta.display(),
-		CredentialEncrypted: s.credMeta.encrypted,
-		Token:               s.tokenMeta.display(),
-		TokenEncrypted:      s.tokenMeta.encrypted,
+		Client:          s.clientMeta.display(),
+		ClientEncrypted: s.clientMeta.encrypted,
+		Token:           s.tokenMeta.display(),
+		TokenEncrypted:  s.tokenMeta.encrypted,
 	}
 	if s.oauthConfig != nil {
 		st.ClientID = s.oauthConfig.ClientID
 	}
-	if s.credErr != nil && s.credMeta.source != "missing" {
-		st.CredentialError = s.credErr.Error()
+	if s.clientErr != nil && s.clientMeta.source != "missing" {
+		st.ClientError = s.clientErr.Error()
 	}
 	if s.tokenErr != nil {
 		st.TokenError = s.tokenErr.Error()

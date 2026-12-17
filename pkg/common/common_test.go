@@ -295,7 +295,7 @@ func TestFields_EnsureService(t *testing.T) {
 
 	t.Run("falls back without context", func(t *testing.T) {
 		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("YUTU_CREDENTIAL", "")
+		t.Setenv("YUTU_CLIENT", "")
 		t.Setenv("YUTU_TOKEN", "")
 		t.Chdir(t.TempDir())
 

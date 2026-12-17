@@ -45,7 +45,7 @@ func newStatusCmd(shared *authOpts) *cobra.Command {
 		RunE: func(c *cobra.Command, _ []string) error {
 			st, err := auth.NewY2BService(
 				auth.WithContext(c.Context()),
-				auth.WithCredential(shared.credential, pkg.Root.FS()),
+				auth.WithOAuthClient(shared.client, pkg.Root.FS()),
 				auth.WithToken(shared.token, pkg.Root.FS()),
 			).Status()
 			if err != nil {
@@ -73,13 +73,13 @@ func printAuthStatus(output string, st *auth.Status, w io.Writer) error {
 		if st.ClientID != "" {
 			tb.AppendRow(table.Row{"Client ID", st.ClientID})
 		}
-		cred := st.Credential
-		if st.CredentialEncrypted {
-			cred += " (encrypted)"
+		client := st.Client
+		if st.ClientEncrypted {
+			client += " (encrypted)"
 		}
-		tb.AppendRow(table.Row{"Credential", cred})
-		if st.CredentialError != "" {
-			tb.AppendRow(table.Row{"Credential Error", st.CredentialError})
+		tb.AppendRow(table.Row{"Client", client})
+		if st.ClientError != "" {
+			tb.AppendRow(table.Row{"Client Error", st.ClientError})
 		}
 		tok := st.Token
 		if st.TokenEncrypted {

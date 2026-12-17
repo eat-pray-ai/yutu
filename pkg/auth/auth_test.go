@@ -30,8 +30,8 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-func credentialJSON(clientID, redirectURL, tokenURL string) string {
-	cred := map[string]map[string]any{
+func clientJSON(clientID, redirectURL, tokenURL string) string {
+	client := map[string]map[string]any{
 		"installed": {
 			"client_id":                   clientID,
 			"project_id":                  "test-project",
@@ -42,23 +42,23 @@ func credentialJSON(clientID, redirectURL, tokenURL string) string {
 			"redirect_uris":               []string{redirectURL},
 		},
 	}
-	b, _ := json.Marshal(cred)
+	b, _ := json.Marshal(client)
 	return string(b)
 }
 
-func validCredentialJSON(redirectURL string) string {
-	return credentialJSON("test-client-id", redirectURL, "https://oauth2.googleapis.com/token")
+func validClientJSON(redirectURL string) string {
+	return clientJSON("test-client-id", redirectURL, "https://oauth2.googleapis.com/token")
 }
 
-func validCredentialJSONWithTokenURL(redirectURL, tokenURL string) string {
-	return credentialJSON("test-client-id", redirectURL, tokenURL)
+func validClientJSONWithTokenURL(redirectURL, tokenURL string) string {
+	return clientJSON("test-client-id", redirectURL, tokenURL)
 }
 
 func isolateAuthEnv(t *testing.T) string {
 	t.Helper()
 	xdg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_CLIENT", "")
 	t.Setenv("YUTU_TOKEN", "")
 	return filepath.Join(xdg, "yutu")
 }
@@ -110,7 +110,7 @@ func withRoundTripClient(t *testing.T, fn roundTripFunc) context.Context {
 	return context.WithValue(t.Context(), oauth2.HTTPClient, &http.Client{Transport: fn})
 }
 
-func TestWithCredential(t *testing.T) {
+func TestWithOAuthClient(t *testing.T) {
 	expectedScopes := []string{
 		youtube.YoutubeScope,
 		youtube.YoutubeForceSslScope,
@@ -119,23 +119,23 @@ func TestWithCredential(t *testing.T) {
 
 	tests := []struct {
 		name            string
-		cred            string
+		client          string
 		wantRedirectURL string
 		wantErr         bool
 	}{
 		{
-			name:            "default redirect URL when credential omits port",
-			cred:            validCredentialJSON("http://localhost"),
+			name:            "default redirect URL when client omits port",
+			client:          validClientJSON("http://localhost"),
 			wantRedirectURL: DefaultRedirectURL,
 		},
 		{
-			name:            "preserves explicit port from credential",
-			cred:            validCredentialJSON("http://127.0.0.1:9000"),
+			name:            "preserves explicit port from client",
+			client:          validClientJSON("http://127.0.0.1:9000"),
 			wantRedirectURL: "http://127.0.0.1:9000",
 		},
 		{
 			name:    "invalid JSON",
-			cred:    "not-a-json",
+			client:  "not-a-json",
 			wantErr: true,
 		},
 	}
@@ -143,15 +143,15 @@ func TestWithCredential(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			isolateAuthEnv(t)
-			s := NewY2BService(WithContext(t.Context()), WithCredential(tt.cred, fstest.MapFS{})).(*svc)
+			s := NewY2BService(WithContext(t.Context()), WithOAuthClient(tt.client, fstest.MapFS{})).(*svc)
 			if tt.wantErr {
-				if s.credErr == nil || s.credErr.Error() == "" {
-					t.Fatalf("credErr = %v, want non-empty error", s.credErr)
+				if s.clientErr == nil || s.clientErr.Error() == "" {
+					t.Fatalf("clientErr = %v, want non-empty error", s.clientErr)
 				}
 				return
 			}
-			if s.credErr != nil {
-				t.Fatalf("credErr = %v", s.credErr)
+			if s.clientErr != nil {
+				t.Fatalf("clientErr = %v", s.clientErr)
 			}
 			if s.oauthConfig == nil {
 				t.Fatal("oauthConfig = nil, want non-nil")
@@ -174,10 +174,10 @@ func TestSvc_GetService(t *testing.T) {
 
 	t.Run("init error", func(t *testing.T) {
 		isolateAuthEnv(t)
-		s := NewY2BService(WithContext(t.Context()), WithCredential("not-a-valid-json-or-b64", fstest.MapFS{})).(*svc)
+		s := NewY2BService(WithContext(t.Context()), WithOAuthClient("not-a-valid-json-or-b64", fstest.MapFS{})).(*svc)
 		_, err := s.GetService()
-		if err == nil || !strings.Contains(err.Error(), parseCredFailed) {
-			t.Fatalf("GetService() error = %v, want substring %q", err, parseCredFailed)
+		if err == nil || !strings.Contains(err.Error(), parseClientFailed) {
+			t.Fatalf("GetService() error = %v, want substring %q", err, parseClientFailed)
 		}
 	})
 
@@ -185,7 +185,7 @@ func TestSvc_GetService(t *testing.T) {
 		isolateAuthEnv(t)
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+			WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 			WithToken(`{"access_token":"cached-token","token_type":"Bearer","expiry":"`+expiry+`"}`, fstest.MapFS{}),
 		)
 
@@ -204,12 +204,12 @@ func TestSvc_GetService(t *testing.T) {
 		wantToken string
 	}{
 		{
-			name:      "direct raw access token without credential",
+			name:      "direct raw access token without client",
 			envVal:    "ya29.pre-obtained-access-token",
 			wantToken: "ya29.pre-obtained-access-token",
 		},
 		{
-			name:      "direct valid JSON token without credential",
+			name:      "direct valid JSON token without client",
 			envVal:    `{"access_token":"cached-json-token","token_type":"Bearer","expiry":"` + expiry + `"}`,
 			wantToken: "cached-json-token",
 		},
@@ -229,7 +229,7 @@ func TestSvc_GetService(t *testing.T) {
 
 			s := NewY2BService(
 				WithContext(t.Context()),
-				WithCredential("invalid-or-missing-credential", fstest.MapFS{}),
+				WithOAuthClient("invalid-or-missing-client", fstest.MapFS{}),
 				WithToken("", fstest.MapFS{}),
 			)
 
@@ -259,7 +259,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 		{
 			name: "non-interactive missing token returns ErrAuthRequired",
 			opts: []Option{
-				WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+				WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 				WithInteractive(false),
 			},
 			wantErr: ErrAuthRequired,
@@ -267,7 +267,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 		{
 			name: "non-interactive malformed token wraps underlying error",
 			opts: []Option{
-				WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+				WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 				WithToken("{bad-json", fstest.MapFS{}),
 				WithInteractive(false),
 			},
@@ -277,7 +277,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 		{
 			name: "non-interactive expired unrefreshable token returns ErrAuthRequired",
 			opts: []Option{
-				WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+				WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 				WithToken(`{"access_token":"expired","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`, fstest.MapFS{}),
 				WithInteractive(false),
 			},
@@ -308,7 +308,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
 			WithToken(`{"access_token":"expired","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`, fstest.MapFS{}),
 			WithBrowser(false),
 			WithIO(nil, nil),
@@ -334,7 +334,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL("http://localhost", tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://localhost", tokenServer.URL), fstest.MapFS{}),
 			WithToken(`{"access_token":"expired","refresh_token":"refresh-xyz","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`, fstest.MapFS{}),
 			WithInteractive(false),
 		).(*svc)
@@ -348,12 +348,12 @@ func TestSvc_RefreshClient(t *testing.T) {
 		}
 	})
 
-	t.Run("valid token returns static client even if credential OAuth config fails", func(t *testing.T) {
+	t.Run("valid token returns static client even if OAuth client config fails", func(t *testing.T) {
 		isolateAuthEnv(t)
 		expiry := time.Now().Add(time.Hour).Format(time.RFC3339)
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(`{"not_oauth":"json"}`, fstest.MapFS{}),
+			WithOAuthClient(`{"not_oauth":"json"}`, fstest.MapFS{}),
 			WithToken(`{"access_token":"still-valid","token_type":"Bearer","expiry":"`+expiry+`"}`, fstest.MapFS{}),
 		).(*svc)
 
@@ -369,7 +369,7 @@ func TestSvc_RefreshClient(t *testing.T) {
 
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL("http://localhost", tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://localhost", tokenServer.URL), fstest.MapFS{}),
 			WithToken(`{"access_token":"expired","refresh_token":"refresh-xyz","token_type":"Bearer","expiry":"2000-01-01T00:00:00Z"}`, fstest.MapFS{}),
 			WithInteractive(false),
 		).(*svc)
@@ -679,7 +679,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 
 				opts := append([]Option{
 					WithContext(t.Context()),
-					WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
+					WithOAuthClient(validClientJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
 				}, tt.opts...)
 				s := NewY2BService(opts...).(*svc)
 				s.state = tt.state
@@ -714,7 +714,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 		var observedAuthURL string
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
 			WithBrowser(false),
 			WithOpenURL(func(string) error {
 				browserOpened = true
@@ -749,7 +749,7 @@ func TestSvc_GetTokenFromWeb(t *testing.T) {
 
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL(redirectURL, tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL(redirectURL, tokenServer.URL), fstest.MapFS{}),
 			WithBrowser(false),
 			WithIO(pr, io.Discard),
 			WithOnAuthURL(func(string) {
@@ -829,7 +829,7 @@ func TestResolveScopes(t *testing.T) {
 }
 
 func TestWithScopes(t *testing.T) {
-	cred := validCredentialJSON("http://localhost")
+	client := validClientJSON("http://localhost")
 	readonlyScopes := []string{youtube.YoutubeReadonlyScope}
 	tests := []struct {
 		name       string
@@ -837,23 +837,23 @@ func TestWithScopes(t *testing.T) {
 		wantScopes []string
 	}{
 		{
-			name:       "WithScopes before WithCredential",
-			opts:       []Option{WithScopes(readonlyScopes), WithCredential(cred, fstest.MapFS{})},
+			name:       "WithScopes before WithOAuthClient",
+			opts:       []Option{WithScopes(readonlyScopes), WithOAuthClient(client, fstest.MapFS{})},
 			wantScopes: readonlyScopes,
 		},
 		{
-			name:       "WithScopes after WithCredential",
-			opts:       []Option{WithCredential(cred, fstest.MapFS{}), WithScopes(readonlyScopes)},
+			name:       "WithScopes after WithOAuthClient",
+			opts:       []Option{WithOAuthClient(client, fstest.MapFS{}), WithScopes(readonlyScopes)},
 			wantScopes: readonlyScopes,
 		},
 		{
 			name:       "nil slice keeps default Scopes",
-			opts:       []Option{WithScopes(nil), WithCredential(cred, fstest.MapFS{})},
+			opts:       []Option{WithScopes(nil), WithOAuthClient(client, fstest.MapFS{})},
 			wantScopes: DefaultScopes,
 		},
 		{
 			name:       "empty slice resets to default Scopes",
-			opts:       []Option{WithCredential(cred, fstest.MapFS{}), WithScopes(readonlyScopes), WithScopes([]string{})},
+			opts:       []Option{WithOAuthClient(client, fstest.MapFS{}), WithScopes(readonlyScopes), WithScopes([]string{})},
 			wantScopes: DefaultScopes,
 		},
 	}
@@ -861,8 +861,8 @@ func TestWithScopes(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := NewY2BService(append([]Option{WithContext(t.Context())}, tt.opts...)...).(*svc)
-			if s.credErr != nil {
-				t.Fatalf("unexpected credErr: %v", s.credErr)
+			if s.clientErr != nil {
+				t.Fatalf("unexpected clientErr: %v", s.clientErr)
 			}
 			if !slices.Equal(s.oauthConfig.Scopes, tt.wantScopes) {
 				t.Errorf("oauthConfig.Scopes = %v, want %v", s.oauthConfig.Scopes, tt.wantScopes)
@@ -882,11 +882,11 @@ func TestSvc_ForceLogin(t *testing.T) {
 		var gotAuthURL string
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://127.0.0.1:0", tokenServer.URL), fstest.MapFS{}),
 			WithToken(storedToken, fstest.MapFS{}),
 			WithScopes([]string{youtube.YoutubeReadonlyScope}),
 			WithForceLogin(true),
-			WithSaveCredential(true),
+			WithSaveOAuthClient(true),
 			WithBrowser(false),
 			WithOnAuthURL(func(u string) { gotAuthURL = u }),
 			WithCodeProvider(func(_ context.Context, _, _ string) (string, error) {
@@ -906,7 +906,7 @@ func TestSvc_ForceLogin(t *testing.T) {
 			t.Errorf("s.token = %+v, want fresh-forced-token", s.token)
 		}
 
-		for _, name := range []string{DefaultTokenFile, DefaultCredentialFile} {
+		for _, name := range []string{DefaultTokenFile, DefaultClientFile} {
 			raw, err := os.ReadFile(filepath.Join(cfgDir, name))
 			if err != nil {
 				t.Fatalf("ReadFile(%s) error = %v", name, err)
@@ -921,7 +921,7 @@ func TestSvc_ForceLogin(t *testing.T) {
 		isolateAuthEnv(t)
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+			WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 			WithToken(storedToken, fstest.MapFS{}),
 			WithForceLogin(true),
 			WithInteractive(false),
@@ -935,7 +935,7 @@ func TestSvc_ForceLogin(t *testing.T) {
 		isolateAuthEnv(t)
 		s := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential("", fstest.MapFS{}),
+			WithOAuthClient("", fstest.MapFS{}),
 			WithForceLogin(true),
 		)
 		if _, err := s.GetService(); err == nil {
@@ -956,23 +956,23 @@ func TestSvc_Status(t *testing.T) {
 
 		st, err := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential("", fstest.MapFS{}),
+			WithOAuthClient("", fstest.MapFS{}),
 			WithToken("", fstest.MapFS{}),
 		).Status()
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
-		if st.Status != "missing" || st.Credential != "missing" || st.Token != "missing" {
+		if st.Status != "missing" || st.Client != "missing" || st.Token != "missing" {
 			t.Errorf("Status() = %+v, want missing/missing/missing", st)
 		}
 	})
 
 	t.Run("valid encrypted file token with scopes", func(t *testing.T) {
 		cfgDir := isolateAuthEnv(t)
-		credPath := filepath.Join(cfgDir, DefaultCredentialFile)
+		clientPath := filepath.Join(cfgDir, DefaultClientFile)
 		tokPath := filepath.Join(cfgDir, DefaultTokenFile)
-		if err := utils.WriteEncryptedFile(credPath, []byte(validCredentialJSON("http://localhost")), 0o600); err != nil {
-			t.Fatalf("WriteEncryptedFile(cred) error = %v", err)
+		if err := utils.WriteEncryptedFile(clientPath, []byte(validClientJSON("http://localhost")), 0o600); err != nil {
+			t.Fatalf("WriteEncryptedFile(client) error = %v", err)
 		}
 		tokJSON, _ := json.Marshal(&oauth2.Token{
 			AccessToken:  "valid-access-token",
@@ -999,11 +999,11 @@ func TestSvc_Status(t *testing.T) {
 			}, nil
 		})
 
-		st, err := NewY2BService(WithContext(ctx), WithCredential("", fstest.MapFS{}), WithToken("", fstest.MapFS{})).Status()
+		st, err := NewY2BService(WithContext(ctx), WithOAuthClient("", fstest.MapFS{}), WithToken("", fstest.MapFS{})).Status()
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
-		if st.Status != "valid" || st.Credential != credPath || !st.CredentialEncrypted || st.ClientID != "test-client-id" || st.Token != tokPath || !st.TokenEncrypted {
+		if st.Status != "valid" || st.Client != clientPath || !st.ClientEncrypted || st.ClientID != "test-client-id" || st.Token != tokPath || !st.TokenEncrypted {
 			t.Errorf("Status() = %+v", st)
 		}
 		if st.Expiry == nil || !st.Expiry.Equal(future) {
@@ -1044,7 +1044,7 @@ func TestSvc_Status(t *testing.T) {
 
 		st, err := NewY2BService(
 			WithContext(ctx),
-			WithCredential(validCredentialJSONWithTokenURL("http://localhost", "https://oauth2.example/token"), fstest.MapFS{}),
+			WithOAuthClient(validClientJSONWithTokenURL("http://localhost", "https://oauth2.example/token"), fstest.MapFS{}),
 			WithToken(string(expiredTok), fstest.MapFS{}),
 		).Status()
 		if err != nil {
@@ -1064,13 +1064,13 @@ func TestSvc_Status(t *testing.T) {
 		})
 		st, err := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential(validCredentialJSON("http://localhost"), fstest.MapFS{}),
+			WithOAuthClient(validClientJSON("http://localhost"), fstest.MapFS{}),
 			WithToken(string(expiredNoRefresh), fstest.MapFS{}),
 		).Status()
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
-		if st.Status != "expired" || st.Credential != "inline" || st.Token != "inline" {
+		if st.Status != "expired" || st.Client != "inline" || st.Token != "inline" {
 			t.Errorf("Status() = %+v, want expired inline/inline", st)
 		}
 	})
@@ -1079,7 +1079,7 @@ func TestSvc_Status(t *testing.T) {
 		isolateAuthEnv(t)
 		st, err := NewY2BService(
 			WithContext(t.Context()),
-			WithCredential("", fstest.MapFS{}),
+			WithOAuthClient("", fstest.MapFS{}),
 			WithToken("{bad-json", fstest.MapFS{}),
 		).Status()
 		if err != nil {
@@ -1090,21 +1090,21 @@ func TestSvc_Status(t *testing.T) {
 		}
 	})
 
-	t.Run("env credential and raw access token offline degradation", func(t *testing.T) {
+	t.Run("env client and raw access token offline degradation", func(t *testing.T) {
 		isolateAuthEnv(t)
-		t.Setenv("YUTU_CREDENTIAL", validCredentialJSON("http://localhost"))
+		t.Setenv("YUTU_CLIENT", validClientJSON("http://localhost"))
 		ctx := withRoundTripClient(t, func(*http.Request) (*http.Response, error) {
 			return nil, errors.New("network unreachable")
 		})
 		st, err := NewY2BService(
 			WithContext(ctx),
-			WithCredential("", fstest.MapFS{}),
+			WithOAuthClient("", fstest.MapFS{}),
 			WithToken("ya29.raw-access-token", fstest.MapFS{}),
 		).Status()
 		if err != nil {
 			t.Fatalf("Status() error = %v", err)
 		}
-		if st.Status != "valid" || st.Credential != "env" || st.Token != "access_token" || st.Scopes != nil {
+		if st.Status != "valid" || st.Client != "env" || st.Token != "access_token" || st.Scopes != nil {
 			t.Errorf("Status() = %+v, want valid env/access_token with nil Scopes", st)
 		}
 	})
@@ -1117,13 +1117,13 @@ func TestSvc_Logout(t *testing.T) {
 		explicitDir := t.TempDir()
 		t.Chdir(cwd)
 
-		cfgCredPath := filepath.Join(cfgDir, DefaultCredentialFile)
+		cfgClientPath := filepath.Join(cfgDir, DefaultClientFile)
 		cfgTokPath := filepath.Join(cfgDir, DefaultTokenFile)
 		cwdTokPath := filepath.Join(cwd, DefaultTokenFile)
 		explicitTokPath := filepath.Join(explicitDir, "custom.token.json")
 
-		if err := utils.WriteEncryptedFile(cfgCredPath, []byte(validCredentialJSON("http://localhost")), 0o600); err != nil {
-			t.Fatalf("write encrypted cred: %v", err)
+		if err := utils.WriteEncryptedFile(cfgClientPath, []byte(validClientJSON("http://localhost")), 0o600); err != nil {
+			t.Fatalf("write encrypted client: %v", err)
 		}
 		tokBytes, _ := json.Marshal(&oauth2.Token{
 			AccessToken:  "access-to-revoke",
@@ -1167,7 +1167,7 @@ func TestSvc_Logout(t *testing.T) {
 				t.Errorf("expected %q to be deleted, stat err = %v", p, statErr)
 			}
 		}
-		if _, statErr := os.Stat(cfgCredPath); statErr != nil {
+		if _, statErr := os.Stat(cfgClientPath); statErr != nil {
 			t.Errorf("expected encrypted client secret preserved, stat err = %v", statErr)
 		}
 		if got := utils.KeyBackend(); got != "keyring" {
@@ -1205,10 +1205,10 @@ func TestSvc_Logout(t *testing.T) {
 				slog.SetDefault(slog.New(slog.NewTextHandler(&logBuf, &slog.HandlerOptions{Level: slog.LevelWarn})))
 				t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
-				cfgCredPath := filepath.Join(cfgDir, DefaultCredentialFile)
+				cfgClientPath := filepath.Join(cfgDir, DefaultClientFile)
 				cfgTokPath := filepath.Join(cfgDir, DefaultTokenFile)
-				if err := utils.WriteFileAtomic(cfgCredPath, []byte(validCredentialJSON("http://localhost")), 0o600); err != nil {
-					t.Fatalf("write plain cred: %v", err)
+				if err := utils.WriteFileAtomic(cfgClientPath, []byte(validClientJSON("http://localhost")), 0o600); err != nil {
+					t.Fatalf("write plain client: %v", err)
 				}
 				if err := utils.WriteEncryptedFile(cfgTokPath, []byte(`{"access_token":"tok"}`), 0o600); err != nil {
 					t.Fatalf("write encrypted token: %v", err)
@@ -1227,7 +1227,7 @@ func TestSvc_Logout(t *testing.T) {
 				if _, err := os.Stat(cfgTokPath); !errors.Is(err, os.ErrNotExist) {
 					t.Errorf("expected token file removed, stat err = %v", err)
 				}
-				if _, err := os.Stat(cfgCredPath); err != nil {
+				if _, err := os.Stat(cfgClientPath); err != nil {
 					t.Errorf("expected plaintext client secret preserved, stat err = %v", err)
 				}
 			})

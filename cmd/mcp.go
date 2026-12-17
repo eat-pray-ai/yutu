@@ -105,22 +105,22 @@ func init() {
 }
 
 type setupOpts struct {
-	agents     []string
-	credential string
-	token      string
+	agents []string
+	client string
+	token  string
 }
 
 func (o *setupOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringSliceVarP(&o.agents, "agents", "a", nil, agentsUsage)
-	c.Flags().StringVarP(&o.credential, "credential", "c", auth.DefaultCredentialFile, auth.CredUsage)
+	c.Flags().StringVarP(&o.client, "client", "c", auth.DefaultClientFile, auth.ClientUsage)
 	c.Flags().StringVarP(&o.token, "token", "t", auth.DefaultTokenFile, auth.TokenUsage)
 	_ = c.MarkFlagRequired("agents")
 }
 
 func (o *setupOpts) buildAgentArgs(agent string) []string {
 	var env []string
-	if o.credential != "" {
-		env = append(env, "--env", "YUTU_CREDENTIAL="+o.credential)
+	if o.client != "" {
+		env = append(env, "--env", "YUTU_CLIENT="+o.client)
 	}
 	if o.token != "" {
 		env = append(env, "--env", "YUTU_TOKEN="+o.token)
@@ -155,7 +155,7 @@ func newSetupCmd() *cobra.Command {
 		Example: setupExample,
 		PreRunE: func(c *cobra.Command, _ []string) (errs error) {
 			var err error
-			opts.credential, err = utils.ResolveCredential(c, "credential", "YUTU_CREDENTIAL", opts.credential)
+			opts.client, err = utils.ResolveCredential(c, "client", "YUTU_CLIENT", opts.client)
 			errs = errors.Join(errs, err)
 			opts.token, err = utils.ResolveCredential(c, "token", "YUTU_TOKEN", opts.token)
 			errs = errors.Join(errs, err)

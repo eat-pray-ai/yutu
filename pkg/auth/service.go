@@ -28,16 +28,16 @@ import (
 )
 
 const (
-	DefaultCredentialFile = "client_secret.json"
-	DefaultTokenFile      = "youtube.token.json"
-	DefaultRedirectURL    = "http://localhost:8216"
+	DefaultClientFile  = "client_secret.json"
+	DefaultTokenFile   = "youtube.token.json"
+	DefaultRedirectURL = "http://localhost:8216"
 
-	CredUsage  = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CREDENTIAL)"
-	TokenUsage = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
-	authHint   = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
+	ClientUsage = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CLIENT)"
+	TokenUsage  = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
+	authHint    = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
 
 	readTokenFailed        = "read token"
-	readCredFailed         = "read client secret"
+	readClientFailed       = "read client secret"
 	defaultCallbackTimeout = 2 * time.Minute
 )
 
@@ -56,9 +56,9 @@ func (m sourceMeta) display() string {
 
 type svc struct {
 	oauthConfig  *oauth2.Config
-	credData     []byte
-	credErr      error
-	credMeta     sourceMeta
+	clientData   []byte
+	clientErr    error
+	clientMeta   sourceMeta
 	token        *oauth2.Token
 	tokenErr     error
 	tokenMeta    sourceMeta
@@ -71,7 +71,7 @@ type svc struct {
 	codeProvider func(ctx context.Context, authURL, redirectURL string) (string, error)
 	browser      bool
 	interactive  bool
-	saveCred     bool
+	saveClient   bool
 	forceLogin   bool
 
 	ctx   context.Context
@@ -133,9 +133,9 @@ func WithInteractive(interactive bool) Option {
 	}
 }
 
-func WithSaveCredential(save bool) Option {
+func WithSaveOAuthClient(save bool) Option {
 	return func(s *svc) {
-		s.saveCred = save
+		s.saveClient = save
 	}
 }
 
@@ -254,12 +254,12 @@ func loadAuthInput(explicit, defaultFile string, fromEnv bool, fsys fs.FS) (auth
 	return authInput{source: "missing"}, os.ErrNotExist
 }
 
-func WithCredential(cred string, fsys fs.FS) Option {
+func WithOAuthClient(client string, fsys fs.FS) Option {
 	return func(s *svc) {
-		fromEnv := cred == "" && os.Getenv("YUTU_CREDENTIAL") != ""
-		explicit := cmp.Or(cred, os.Getenv("YUTU_CREDENTIAL"))
-		in, err := loadAuthInput(explicit, DefaultCredentialFile, fromEnv, fsys)
-		s.credMeta = sourceMeta{
+		fromEnv := client == "" && os.Getenv("YUTU_CLIENT") != ""
+		explicit := cmp.Or(client, os.Getenv("YUTU_CLIENT"))
+		in, err := loadAuthInput(explicit, DefaultClientFile, fromEnv, fsys)
+		s.clientMeta = sourceMeta{
 			source:    in.source,
 			path:      in.path,
 			encrypted: in.encrypted,
@@ -267,27 +267,27 @@ func WithCredential(cred string, fsys fs.FS) Option {
 		if err != nil {
 			switch {
 			case errors.Is(err, os.ErrNotExist) && explicit == "":
-				s.credErr = fmt.Errorf(
+				s.clientErr = fmt.Errorf(
 					"%s: %s not found in %s or current directory",
-					readCredFailed, DefaultCredentialFile, utils.ConfigDir(),
+					readClientFailed, DefaultClientFile, utils.ConfigDir(),
 				)
 			case in.path != "":
-				s.credErr = fmt.Errorf("%s: %w", readCredFailed, err)
+				s.clientErr = fmt.Errorf("%s: %w", readClientFailed, err)
 			default:
-				s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
+				s.clientErr = fmt.Errorf("%s: %w", parseClientFailed, err)
 			}
 			return
 		}
 		cfg, err := google.ConfigFromJSON([]byte(in.content), s.scopes...)
 		if err != nil {
-			s.credErr = fmt.Errorf("%s: %w", parseCredFailed, err)
+			s.clientErr = fmt.Errorf("%s: %w", parseClientFailed, err)
 			return
 		}
 		if u, err := url.Parse(cfg.RedirectURL); err != nil || u.Port() == "" {
 			cfg.RedirectURL = DefaultRedirectURL
 		}
 		s.oauthConfig = cfg
-		s.credData = []byte(in.content)
+		s.clientData = []byte(in.content)
 	}
 }
 

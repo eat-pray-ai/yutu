@@ -23,7 +23,7 @@ import (
 )
 
 func testClientSecretJSON(clientID, clientSecret string) string {
-	cred := map[string]map[string]any{
+	client := map[string]map[string]any{
 		"installed": {
 			"client_id":                   clientID,
 			"client_secret":               clientSecret,
@@ -33,7 +33,7 @@ func testClientSecretJSON(clientID, clientSecret string) string {
 			"redirect_uris":               []string{"http://localhost"},
 		},
 	}
-	b, _ := json.Marshal(cred)
+	b, _ := json.Marshal(client)
 	return string(b)
 }
 
@@ -42,7 +42,7 @@ func setupIsolatedAuthEnv(t *testing.T) (cfgDir, workDir string) {
 	xdg := t.TempDir()
 	workDir = t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", xdg)
-	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_CLIENT", "")
 	t.Setenv("YUTU_TOKEN", "")
 	t.Chdir(workDir)
 	keyring.MockInit()
@@ -50,17 +50,17 @@ func setupIsolatedAuthEnv(t *testing.T) (cfgDir, workDir string) {
 	return filepath.Join(xdg, "yutu"), workDir
 }
 
-func writeEncryptedAuthFiles(t *testing.T, cfgDir, credJSON string, tokBytes []byte) (credPath, tokPath string) {
+func writeEncryptedAuthFiles(t *testing.T, cfgDir, clientJSON string, tokBytes []byte) (clientPath, tokPath string) {
 	t.Helper()
-	credPath = filepath.Join(cfgDir, auth.DefaultCredentialFile)
+	clientPath = filepath.Join(cfgDir, auth.DefaultClientFile)
 	tokPath = filepath.Join(cfgDir, auth.DefaultTokenFile)
-	if err := utils.WriteEncryptedFile(credPath, []byte(credJSON), 0o600); err != nil {
-		t.Fatalf("WriteEncryptedFile(cred) error = %v", err)
+	if err := utils.WriteEncryptedFile(clientPath, []byte(clientJSON), 0o600); err != nil {
+		t.Fatalf("WriteEncryptedFile(client) error = %v", err)
 	}
 	if err := utils.WriteEncryptedFile(tokPath, tokBytes, 0o600); err != nil {
 		t.Fatalf("WriteEncryptedFile(token) error = %v", err)
 	}
-	return credPath, tokPath
+	return clientPath, tokPath
 }
 
 func runAuthCommand(t *testing.T, stdin string, args ...string) (stdout, stderr string, err error) {
@@ -109,13 +109,13 @@ func TestAuthCmd_RegistrationAndFlags(t *testing.T) {
 		t.Error("auth parent command should not define local non-persistent flags")
 	}
 
-	assertFlag(authCmd, "persistent", "credential", "c", auth.DefaultCredentialFile)
+	assertFlag(authCmd, "persistent", "client", "c", auth.DefaultClientFile)
 	assertFlag(authCmd, "persistent", "token", "t", auth.DefaultTokenFile)
 
 	var subNames []string
 	for _, sub := range authCmd.Commands() {
 		subNames = append(subNames, sub.Name())
-		assertFlag(sub, "inherited", "credential", "c", auth.DefaultCredentialFile)
+		assertFlag(sub, "inherited", "client", "c", auth.DefaultClientFile)
 		assertFlag(sub, "inherited", "token", "t", auth.DefaultTokenFile)
 	}
 	if want := []string{"login", "logout", "status"}; !slices.Equal(subNames, want) {
@@ -164,8 +164,8 @@ func TestAuthLogin_Validation(t *testing.T) {
 
 func TestAuthStatus_Output(t *testing.T) {
 	unwantedTableLabels := []string{
-		"Valid", "Storage Backend", "Credential Source", "Credential Path",
-		"Credential Encrypted", "Token Source", "Token Path", "Token Encrypted",
+		"Valid", "Storage Backend", "Client Source", "Client Path",
+		"Client Encrypted", "Token Source", "Token Path", "Token Encrypted",
 	}
 
 	t.Run("missing credentials", func(t *testing.T) {
@@ -175,7 +175,7 @@ func TestAuthStatus_Output(t *testing.T) {
 		if err != nil {
 			t.Fatalf("status error = %v", err)
 		}
-		for _, want := range []string{"Status", "missing", "Credential", "Token"} {
+		for _, want := range []string{"Status", "missing", "Client", "Token"} {
 			if !strings.Contains(outTable, want) {
 				t.Errorf("table output missing %q:\n%s", want, outTable)
 			}
@@ -195,7 +195,7 @@ func TestAuthStatus_Output(t *testing.T) {
 			"token_type":   "Bearer",
 			"expiry":       past.Format(time.RFC3339),
 		})
-		credPath, tokPath := writeEncryptedAuthFiles(
+		clientPath, tokPath := writeEncryptedAuthFiles(
 			t, cfgDir, testClientSecretJSON("status-client-id", "status-secret"), tokBytes,
 		)
 
@@ -205,7 +205,7 @@ func TestAuthStatus_Output(t *testing.T) {
 		}
 		for _, want := range []string{
 			"expired",
-			credPath + " (encrypted)",
+			clientPath + " (encrypted)",
 			"status-client-id",
 			tokPath + " (encrypted)",
 			"2025-01-02T03:04:05Z",
@@ -228,7 +228,7 @@ func TestAuthStatus_Output(t *testing.T) {
 		if err := json.Unmarshal([]byte(outJSON), &stJSON); err != nil {
 			t.Fatalf("json.Unmarshal error = %v\n%s", err, outJSON)
 		}
-		if stJSON.Credential != credPath || !stJSON.CredentialEncrypted || stJSON.ClientID != "status-client-id" ||
+		if stJSON.Client != clientPath || !stJSON.ClientEncrypted || stJSON.ClientID != "status-client-id" ||
 			stJSON.Token != tokPath || !stJSON.TokenEncrypted || stJSON.Status != "expired" {
 			t.Errorf("JSON status = %+v", stJSON)
 		}
@@ -241,7 +241,7 @@ func TestAuthStatus_Output(t *testing.T) {
 		if err := yaml.Unmarshal([]byte(outYAML), &stYAML); err != nil {
 			t.Fatalf("yaml.Unmarshal error = %v\n%s", err, outYAML)
 		}
-		if stYAML.Credential != credPath || stYAML.Token != tokPath ||
+		if stYAML.Client != clientPath || stYAML.Token != tokPath ||
 			stYAML.ClientID != "status-client-id" || stYAML.Status != "expired" {
 			t.Errorf("YAML status = %+v", stYAML)
 		}
@@ -250,16 +250,16 @@ func TestAuthStatus_Output(t *testing.T) {
 	t.Run("printAuthStatus includes scopes, errors, and rejects invalid output", func(t *testing.T) {
 		expiry := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 		st := &auth.Status{
-			Credential:          "/tmp/client_secret.json",
-			CredentialEncrypted: true,
-			ClientID:            "cid-123",
-			CredentialError:     "cred warning",
-			Token:               "/tmp/youtube.token.json",
-			TokenEncrypted:      true,
-			TokenError:          "tok warning",
-			Status:              "valid",
-			Expiry:              &expiry,
-			Scopes:              []string{"Readonly"},
+			Client:          "/tmp/client_secret.json",
+			ClientEncrypted: true,
+			ClientID:        "cid-123",
+			ClientError:     "client warning",
+			Token:           "/tmp/youtube.token.json",
+			TokenEncrypted:  true,
+			TokenError:      "tok warning",
+			Status:          "valid",
+			Expiry:          &expiry,
+			Scopes:          []string{"Readonly"},
 		}
 
 		for _, format := range []string{"table", "json", "yaml"} {
@@ -268,7 +268,7 @@ func TestAuthStatus_Output(t *testing.T) {
 				t.Fatalf("printAuthStatus(%q) error = %v", format, err)
 			}
 			got := buf.String()
-			for _, want := range []string{"cid-123", "Readonly", "cred warning", "tok warning"} {
+			for _, want := range []string{"cid-123", "Readonly", "client warning", "tok warning"} {
 				if !strings.Contains(got, want) {
 					t.Errorf("printAuthStatus(%q) missing %q:\n%s", format, want, got)
 				}
@@ -292,7 +292,7 @@ func TestAuthStatus_Output(t *testing.T) {
 func TestAuthLogout(t *testing.T) {
 	t.Run("declining confirmation without --yes preserves files and keyring", func(t *testing.T) {
 		cfgDir, _ := setupIsolatedAuthEnv(t)
-		credPath, tokPath := writeEncryptedAuthFiles(
+		clientPath, tokPath := writeEncryptedAuthFiles(
 			t, cfgDir, testClientSecretJSON("cid", "sec"), []byte(`{"token_type":"Bearer"}`),
 		)
 
@@ -312,7 +312,7 @@ func TestAuthLogout(t *testing.T) {
 			t.Fatalf("declined interactive logout error = %v, want ErrNotConfirmed", err)
 		}
 
-		for _, p := range []string{credPath, tokPath} {
+		for _, p := range []string{clientPath, tokPath} {
 			if _, statErr := os.Stat(p); statErr != nil {
 				t.Errorf("expected %q preserved, stat err = %v", p, statErr)
 			}
@@ -324,7 +324,7 @@ func TestAuthLogout(t *testing.T) {
 
 	t.Run("--yes deletes stored token while preserving client secret and key", func(t *testing.T) {
 		cfgDir, _ := setupIsolatedAuthEnv(t)
-		credPath, tokPath := writeEncryptedAuthFiles(
+		clientPath, tokPath := writeEncryptedAuthFiles(
 			t, cfgDir, testClientSecretJSON("cid", "sec"), []byte(`{"token_type":"Bearer"}`),
 		)
 
@@ -338,8 +338,8 @@ func TestAuthLogout(t *testing.T) {
 		if _, statErr := os.Stat(tokPath); !errors.Is(statErr, os.ErrNotExist) {
 			t.Errorf("expected token file removed, stat err = %v", statErr)
 		}
-		if _, statErr := os.Stat(credPath); statErr != nil {
-			t.Errorf("expected encrypted credential preserved, stat err = %v", statErr)
+		if _, statErr := os.Stat(clientPath); statErr != nil {
+			t.Errorf("expected encrypted client secret preserved, stat err = %v", statErr)
 		}
 		if got := utils.KeyBackend(); got != "keyring" {
 			t.Errorf("KeyBackend() = %q, want keyring", got)
@@ -349,14 +349,14 @@ func TestAuthLogout(t *testing.T) {
 
 func TestAuthCmd_BareHelpSkipsResolution(t *testing.T) {
 	setupIsolatedAuthEnv(t)
-	t.Setenv("YUTU_CREDENTIAL", "env-custom-cred.json")
+	t.Setenv("YUTU_CLIENT", "env-custom-client.json")
 	t.Setenv("YUTU_TOKEN", "env-custom-token.json")
 
 	stdout, stderr, err := runAuthCommand(t, "")
 	if err != nil {
 		t.Fatalf("bare auth error = %v, stderr = %q", err, stderr)
 	}
-	for _, want := range []string{long, "login", "status", "logout", "--credential", "--token"} {
+	for _, want := range []string{long, "login", "status", "logout", "--client", "--token"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("bare auth help output missing %q:\n%s", want, stdout)
 		}
@@ -366,8 +366,8 @@ func TestAuthCmd_BareHelpSkipsResolution(t *testing.T) {
 	if preErr := authCmd.PersistentPreRunE(authCmd, nil); preErr != nil {
 		t.Fatalf("authCmd.PersistentPreRunE(authCmd) error = %v", preErr)
 	}
-	if got := authCmd.PersistentFlags().Lookup("credential").Value.String(); got != auth.DefaultCredentialFile {
-		t.Errorf("bare auth credential flag = %q, want %q", got, auth.DefaultCredentialFile)
+	if got := authCmd.PersistentFlags().Lookup("client").Value.String(); got != auth.DefaultClientFile {
+		t.Errorf("bare auth client flag = %q, want %q", got, auth.DefaultClientFile)
 	}
 	if got := authCmd.PersistentFlags().Lookup("token").Value.String(); got != auth.DefaultTokenFile {
 		t.Errorf("bare auth token flag = %q, want %q", got, auth.DefaultTokenFile)
@@ -377,11 +377,11 @@ func TestAuthCmd_BareHelpSkipsResolution(t *testing.T) {
 func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 	t.Run("status resolves -c and -t", func(t *testing.T) {
 		_, cwd := setupIsolatedAuthEnv(t)
-		relCred, relTok := "custom_cred.json", "custom_tok.json"
-		absCred, absTok := filepath.Join(cwd, relCred), filepath.Join(cwd, relTok)
+		relClient, relTok := "custom_client.json", "custom_tok.json"
+		absClient, absTok := filepath.Join(cwd, relClient), filepath.Join(cwd, relTok)
 
-		if err := os.WriteFile(absCred, []byte(testClientSecretJSON("custom-cid", "custom-sec")), 0o600); err != nil {
-			t.Fatalf("WriteFile(cred) error = %v", err)
+		if err := os.WriteFile(absClient, []byte(testClientSecretJSON("custom-cid", "custom-sec")), 0o600); err != nil {
+			t.Fatalf("WriteFile(client) error = %v", err)
 		}
 		tokBytes, _ := json.Marshal(map[string]any{
 			"access_token": "custom-access-token",
@@ -392,7 +392,7 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 			t.Fatalf("WriteFile(token) error = %v", err)
 		}
 
-		outJSON, _, err := runAuthCommand(t, "", "status", "-c", relCred, "-t", relTok, "-o", "json")
+		outJSON, _, err := runAuthCommand(t, "", "status", "-c", relClient, "-t", relTok, "-o", "json")
 		if err != nil {
 			t.Fatalf("status -c -t error = %v", err)
 		}
@@ -400,21 +400,21 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 		if err := json.Unmarshal([]byte(outJSON), &st); err != nil {
 			t.Fatalf("json.Unmarshal error = %v\n%s", err, outJSON)
 		}
-		if st.Credential != absCred || st.ClientID != "custom-cid" || st.Token != absTok {
-			t.Errorf("status = %+v, want cred=%q clientID=custom-cid tok=%q", st, absCred, absTok)
+		if st.Client != absClient || st.ClientID != "custom-cid" || st.Token != absTok {
+			t.Errorf("status = %+v, want client=%q clientID=custom-cid tok=%q", st, absClient, absTok)
 		}
 	})
 
 	t.Run("login resolves -c and -t", func(t *testing.T) {
 		_, cwd := setupIsolatedAuthEnv(t)
-		relCred, relTok := "login_cred.json", "login_tok.json"
-		absCred, absTok := filepath.Join(cwd, relCred), filepath.Join(cwd, relTok)
+		relClient, relTok := "login_client.json", "login_tok.json"
+		absClient, absTok := filepath.Join(cwd, relClient), filepath.Join(cwd, relTok)
 
-		if err := os.WriteFile(absCred, []byte("{not-valid-json"), 0o600); err != nil {
-			t.Fatalf("WriteFile(cred) error = %v", err)
+		if err := os.WriteFile(absClient, []byte("{not-valid-json"), 0o600); err != nil {
+			t.Fatalf("WriteFile(client) error = %v", err)
 		}
 
-		_, _, err := runAuthCommand(t, "", "login", "-c", relCred, "-t", relTok, "--browser=false")
+		_, _, err := runAuthCommand(t, "", "login", "-c", relClient, "-t", relTok, "--browser=false")
 		if err == nil || !strings.Contains(err.Error(), "parse client secret") {
 			t.Fatalf("login -c -t error = %v, want parse client secret", err)
 		}
@@ -424,14 +424,14 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 		if findErr != nil {
 			t.Fatalf("Find(login) error = %v", findErr)
 		}
-		if err := loginCmd.ParseFlags([]string{"-c", relCred, "-t", relTok}); err != nil {
+		if err := loginCmd.ParseFlags([]string{"-c", relClient, "-t", relTok}); err != nil {
 			t.Fatalf("ParseFlags error = %v", err)
 		}
 		if err := authCmd.PersistentPreRunE(loginCmd, nil); err != nil {
 			t.Fatalf("PersistentPreRunE(login) error = %v", err)
 		}
-		if got := authCmd.PersistentFlags().Lookup("credential").Value.String(); got != absCred {
-			t.Errorf("resolved login credential = %q, want %q", got, absCred)
+		if got := authCmd.PersistentFlags().Lookup("client").Value.String(); got != absClient {
+			t.Errorf("resolved login client = %q, want %q", got, absClient)
 		}
 		if got := authCmd.PersistentFlags().Lookup("token").Value.String(); got != absTok {
 			t.Errorf("resolved login token = %q, want %q", got, absTok)
@@ -440,14 +440,14 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 
 	t.Run("logout resolves -c and -t", func(t *testing.T) {
 		_, cwd := setupIsolatedAuthEnv(t)
-		relCred, relTok := "logout_cred.json", "logout_tok.json"
+		relClient, relTok := "logout_client.json", "logout_tok.json"
 		absTok := filepath.Join(cwd, relTok)
 
 		if err := os.WriteFile(absTok, []byte(`{"token_type":"Bearer"}`), 0o600); err != nil {
 			t.Fatalf("WriteFile(token) error = %v", err)
 		}
 
-		stdout, _, err := runAuthCommand(t, "", "logout", "-c", relCred, "-t", relTok, "--yes")
+		stdout, _, err := runAuthCommand(t, "", "logout", "-c", relClient, "-t", relTok, "--yes")
 		if err != nil {
 			t.Fatalf("logout -c -t --yes error = %v", err)
 		}

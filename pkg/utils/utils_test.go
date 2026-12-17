@@ -361,9 +361,9 @@ func TestDecodeInlineJSON(t *testing.T) {
 func TestResolveCredential(t *testing.T) {
 	newCmd := func(val string, changed bool) *cobra.Command {
 		c := &cobra.Command{}
-		c.Flags().String("credential", "client_secret.json", "")
+		c.Flags().String("client", "client_secret.json", "")
 		if changed {
-			_ = c.Flags().Set("credential", val)
+			_ = c.Flags().Set("client", val)
 		}
 		return c
 	}
@@ -372,12 +372,12 @@ func TestResolveCredential(t *testing.T) {
 		xdg := t.TempDir()
 		cwdDir := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
-		t.Setenv("YUTU_CREDENTIAL", "")
+		t.Setenv("YUTU_CLIENT", "")
 		t.Chdir(cwdDir)
 
 		cfgDir := filepath.Join(xdg, "yutu")
 		wantCfg := filepath.Join(cfgDir, "client_secret.json")
-		got, err := ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		got, err := ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
 		if err != nil || got != wantCfg {
 			t.Fatalf("neither exists: got (%q, %v), want (%q, nil)", got, err, wantCfg)
 		}
@@ -386,7 +386,7 @@ func TestResolveCredential(t *testing.T) {
 		if err := os.WriteFile(cwdFile, []byte(`{}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, err = ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		got, err = ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
 		if err != nil || got != cwdFile {
 			t.Fatalf("only CWD: got (%q, %v), want (%q, nil)", got, err, cwdFile)
 		}
@@ -397,7 +397,7 @@ func TestResolveCredential(t *testing.T) {
 		if err := os.WriteFile(wantCfg, []byte(`{}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, err = ResolveCredential(newCmd("", false), "credential", "YUTU_CREDENTIAL", "client_secret.json")
+		got, err = ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
 		if err != nil || got != wantCfg {
 			t.Fatalf("both exist: got (%q, %v), want (%q, nil)", got, err, wantCfg)
 		}
@@ -419,7 +419,7 @@ func TestResolveCredential(t *testing.T) {
 			{"raw access token", rawTok, rawTok},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				got, err := ResolveCredential(newCmd(tt.in, true), "credential", "YUTU_CREDENTIAL", tt.in)
+				got, err := ResolveCredential(newCmd(tt.in, true), "client", "YUTU_CLIENT", tt.in)
 				if err != nil || got != tt.want {
 					t.Fatalf("ResolveCredential(%q) = (%q, %v), want (%q, nil)", tt.in, got, err, tt.want)
 				}

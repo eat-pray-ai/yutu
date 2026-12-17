@@ -20,9 +20,9 @@ func TestMain(m *testing.M) {
 }
 
 func TestSvc_ConfigDirResolution(t *testing.T) {
-	cfgCred := credentialJSON("from-config-dir", "http://localhost", "https://oauth2.googleapis.com/token")
-	cwdCred := credentialJSON("from-cwd", "http://localhost", "https://oauth2.googleapis.com/token")
-	envCred := credentialJSON("from-env", "http://localhost", "https://oauth2.googleapis.com/token")
+	cfgClient := clientJSON("from-config-dir", "http://localhost", "https://oauth2.googleapis.com/token")
+	cwdClient := clientJSON("from-cwd", "http://localhost", "https://oauth2.googleapis.com/token")
+	envClient := clientJSON("from-env", "http://localhost", "https://oauth2.googleapis.com/token")
 	cfgToken := `{"access_token":"token-from-config-dir"}`
 	cwdToken := `{"access_token":"token-from-cwd"}`
 	envToken := `{"access_token":"token-from-env"}`
@@ -31,7 +31,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		name         string
 		writeCfg     bool
 		writeCwd     bool
-		envCred      string
+		envClient    string
 		envToken     string
 		wantClientID string
 		wantToken    string
@@ -52,7 +52,7 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		{
 			name:         "env vars override ConfigDir",
 			writeCfg:     true,
-			envCred:      envCred,
+			envClient:    envClient,
 			envToken:     envToken,
 			wantClientID: "from-env",
 			wantToken:    "token-from-env",
@@ -62,15 +62,15 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 	for _, tt := range precedenceTests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfgDir := isolateAuthEnv(t)
-			if tt.envCred != "" {
-				t.Setenv("YUTU_CREDENTIAL", tt.envCred)
+			if tt.envClient != "" {
+				t.Setenv("YUTU_CLIENT", tt.envClient)
 			}
 			if tt.envToken != "" {
 				t.Setenv("YUTU_TOKEN", tt.envToken)
 			}
 			if tt.writeCfg {
-				if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultCredentialFile), []byte(cfgCred), 0o600); err != nil {
-					t.Fatalf("write config cred: %v", err)
+				if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultClientFile), []byte(cfgClient), 0o600); err != nil {
+					t.Fatalf("write config client: %v", err)
 				}
 				if err := utils.WriteFileAtomic(filepath.Join(cfgDir, DefaultTokenFile), []byte(cfgToken), 0o600); err != nil {
 					t.Fatalf("write config token: %v", err)
@@ -78,17 +78,17 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 			}
 			cwdFS := fstest.MapFS{}
 			if tt.writeCwd {
-				cwdFS[DefaultCredentialFile] = &fstest.MapFile{Data: []byte(cwdCred)}
+				cwdFS[DefaultClientFile] = &fstest.MapFile{Data: []byte(cwdClient)}
 				cwdFS[DefaultTokenFile] = &fstest.MapFile{Data: []byte(cwdToken)}
 			}
 
 			s := NewY2BService(
 				WithContext(t.Context()),
-				WithCredential("", cwdFS),
+				WithOAuthClient("", cwdFS),
 				WithToken("", cwdFS),
 			).(*svc)
-			if s.credErr != nil {
-				t.Fatalf("unexpected credErr: %v", s.credErr)
+			if s.clientErr != nil {
+				t.Fatalf("unexpected clientErr: %v", s.clientErr)
 			}
 			if s.oauthConfig == nil || s.oauthConfig.ClientID != tt.wantClientID {
 				t.Errorf("oauthConfig = %+v, want ClientID %q", s.oauthConfig, tt.wantClientID)
@@ -99,33 +99,33 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		})
 	}
 
-	t.Run("returns clear error when credential missing everywhere", func(t *testing.T) {
+	t.Run("returns clear error when client secret missing everywhere", func(t *testing.T) {
 		cfgDir := isolateAuthEnv(t)
-		s := NewY2BService(WithContext(t.Context()), WithCredential("", fstest.MapFS{})).(*svc)
-		if s.credErr == nil || !strings.Contains(s.credErr.Error(), cfgDir) {
-			t.Errorf("credErr = %v, want error mentioning %q", s.credErr, cfgDir)
+		s := NewY2BService(WithContext(t.Context()), WithOAuthClient("", fstest.MapFS{})).(*svc)
+		if s.clientErr == nil || !strings.Contains(s.clientErr.Error(), cfgDir) {
+			t.Errorf("clientErr = %v, want error mentioning %q", s.clientErr, cfgDir)
 		}
 	})
 
-	t.Run("encrypted credential with missing key reports decrypt error not not-found", func(t *testing.T) {
+	t.Run("encrypted client secret with missing key reports decrypt error not not-found", func(t *testing.T) {
 		cfgDir := isolateAuthEnv(t)
 		keyring.MockInit()
 		t.Cleanup(keyring.MockInit)
 
-		credPath := filepath.Join(cfgDir, DefaultCredentialFile)
-		if err := utils.WriteEncryptedFile(credPath, []byte(cfgCred), 0o600); err != nil {
+		clientPath := filepath.Join(cfgDir, DefaultClientFile)
+		if err := utils.WriteEncryptedFile(clientPath, []byte(cfgClient), 0o600); err != nil {
 			t.Fatalf("WriteEncryptedFile() error = %v", err)
 		}
 		if err := utils.DeleteKey(); err != nil {
 			t.Fatalf("DeleteKey() error = %v", err)
 		}
 
-		s := NewY2BService(WithContext(t.Context()), WithCredential("", fstest.MapFS{})).(*svc)
-		if s.credErr == nil {
-			t.Fatal("expected credErr when encryption key missing, got nil")
+		s := NewY2BService(WithContext(t.Context()), WithOAuthClient("", fstest.MapFS{})).(*svc)
+		if s.clientErr == nil {
+			t.Fatal("expected clientErr when encryption key missing, got nil")
 		}
-		if strings.Contains(s.credErr.Error(), "not found in") {
-			t.Errorf("credErr = %q, should report missing encryption key, not missing file", s.credErr.Error())
+		if strings.Contains(s.clientErr.Error(), "not found in") {
+			t.Errorf("clientErr = %q, should report missing encryption key, not missing file", s.clientErr.Error())
 		}
 	})
 }

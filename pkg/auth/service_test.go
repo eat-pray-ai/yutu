@@ -19,16 +19,16 @@ import (
 )
 
 const (
-	credFile  = "client_secret.json"
-	tokenFile = "youtube.token.json"
-	tokenJSON = `{"access_token":"test"}`
+	clientFile = "client_secret.json"
+	tokenFile  = "youtube.token.json"
+	tokenJSON  = `{"access_token":"test"}`
 )
 
 func TestNewY2BService(t *testing.T) {
-	credential := validCredentialJSON("http://localhost")
-	credB64 := base64.StdEncoding.EncodeToString([]byte(credential))
+	client := validClientJSON("http://localhost")
+	clientB64 := base64.StdEncoding.EncodeToString([]byte(client))
 	tokenB64 := base64.StdEncoding.EncodeToString([]byte(tokenJSON))
-	wantOAuthCfg, err := google.ConfigFromJSON([]byte(credential), DefaultScopes...)
+	wantOAuthCfg, err := google.ConfigFromJSON([]byte(client), DefaultScopes...)
 	if err != nil {
 		t.Fatalf("ConfigFromJSON() error = %v", err)
 	}
@@ -39,21 +39,21 @@ func TestNewY2BService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	absCred := filepath.Join(rootDir, credFile)
+	absClient := filepath.Join(rootDir, clientFile)
 	absToken := filepath.Join(rootDir, tokenFile)
 	mockFS := fstest.MapFS{
-		rootDir:   &fstest.MapFile{Mode: fs.ModeDir},
-		credFile:  &fstest.MapFile{Data: []byte(credential)},
-		tokenFile: &fstest.MapFile{Data: []byte(tokenJSON)},
+		rootDir:    &fstest.MapFile{Mode: fs.ModeDir},
+		clientFile: &fstest.MapFile{Data: []byte(client)},
+		tokenFile:  &fstest.MapFile{Data: []byte(tokenJSON)},
 	}
 	reader := strings.NewReader("in")
 	writer := &bytes.Buffer{}
 
-	wantSvc := func(credMeta, tokenMeta sourceMeta) *svc {
+	wantSvc := func(clientMeta, tokenMeta sourceMeta) *svc {
 		return &svc{
 			oauthConfig: wantOAuthCfg,
-			credData:    []byte(credential),
-			credMeta:    credMeta,
+			clientData:  []byte(client),
+			clientMeta:  clientMeta,
 			token:       wantToken,
 			tokenMeta:   tokenMeta,
 			scopes:      DefaultScopes,
@@ -75,7 +75,7 @@ func TestNewY2BService(t *testing.T) {
 			name: "with all options - json",
 			opts: []Option{
 				WithContext(t.Context()),
-				WithCredential(credential, mockFS),
+				WithOAuthClient(client, mockFS),
 				WithToken(tokenJSON, mockFS),
 				WithIO(reader, writer),
 			},
@@ -85,7 +85,7 @@ func TestNewY2BService(t *testing.T) {
 			name: "with all options - Base64",
 			opts: []Option{
 				WithContext(t.Context()),
-				WithCredential(credB64, mockFS),
+				WithOAuthClient(clientB64, mockFS),
 				WithToken(tokenB64, mockFS),
 				WithIO(reader, writer),
 			},
@@ -95,12 +95,12 @@ func TestNewY2BService(t *testing.T) {
 			name: "with all options - file",
 			opts: []Option{
 				WithContext(t.Context()),
-				WithCredential(absCred, mockFS),
+				WithOAuthClient(absClient, mockFS),
 				WithToken(absToken, mockFS),
 				WithIO(reader, writer),
 			},
 			want: wantSvc(
-				sourceMeta{source: "file", path: absCred},
+				sourceMeta{source: "file", path: absClient},
 				sourceMeta{source: "file", path: absToken},
 			),
 		},
