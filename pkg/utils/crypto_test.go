@@ -23,6 +23,15 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func setupCryptoEnv(t *testing.T) string {
+	t.Helper()
+	xdg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", xdg)
+	keyring.MockInit()
+	t.Cleanup(keyring.MockInit)
+	return xdg
+}
+
 func TestConfigDir(t *testing.T) {
 	t.Run("XDG_CONFIG_HOME override", func(t *testing.T) {
 		xdg := t.TempDir()
@@ -143,8 +152,7 @@ func TestWriteFileAtomic(t *testing.T) {
 
 func TestEncryptDecrypt(t *testing.T) {
 	t.Run("keyring backend", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		keyring.MockInit()
+		setupCryptoEnv(t)
 
 		if got := KeyBackend(); got != "none" {
 			t.Fatalf("KeyBackend() before encrypt = %q, want none", got)
@@ -182,10 +190,8 @@ func TestEncryptDecrypt(t *testing.T) {
 	})
 
 	t.Run("file fallback when keyring unavailable", func(t *testing.T) {
-		xdg := t.TempDir()
-		t.Setenv("XDG_CONFIG_HOME", xdg)
+		xdg := setupCryptoEnv(t)
 		keyring.MockInitWithError(errors.New("keyring unavailable"))
-		t.Cleanup(keyring.MockInit)
 
 		plain := []byte(`{"access_token":"headless-token"}`)
 		enc, err := Encrypt(plain)
@@ -222,9 +228,6 @@ func TestEncryptDecrypt(t *testing.T) {
 	})
 
 	t.Run("plaintext passthrough", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		keyring.MockInit()
-
 		plain := []byte(`{"access_token":"legacy-plain"}`)
 		got, err := Decrypt(plain)
 		if err != nil {
@@ -235,10 +238,8 @@ func TestEncryptDecrypt(t *testing.T) {
 		}
 	})
 
-	t.Run("tampered and truncated ciphertext", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		keyring.MockInit()
-
+	t.Run("tampered ciphertext", func(t *testing.T) {
+		setupCryptoEnv(t)
 		enc, err := Encrypt([]byte(`{"access_token":"secret"}`))
 		if err != nil {
 			t.Fatalf("Encrypt() error = %v", err)
@@ -247,7 +248,13 @@ func TestEncryptDecrypt(t *testing.T) {
 		if _, err := Decrypt(enc); err == nil {
 			t.Fatal("Decrypt(tampered) error = nil, want non-nil")
 		}
+	})
 
+	t.Run("truncated ciphertext", func(t *testing.T) {
+		setupCryptoEnv(t)
+		if _, err := Encrypt([]byte(`{}`)); err != nil {
+			t.Fatalf("Encrypt() error = %v", err)
+		}
 		if _, err := Decrypt(append([]byte{}, encMagic...)); !errors.Is(err, errInvalidData) {
 			t.Errorf("Decrypt(truncated) error = %v, want %v", err, errInvalidData)
 		}
@@ -256,8 +263,7 @@ func TestEncryptDecrypt(t *testing.T) {
 
 func TestWriteEncryptedFile(t *testing.T) {
 	t.Run("writes encrypted file", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		keyring.MockInit()
+		setupCryptoEnv(t)
 
 		target := filepath.Join(t.TempDir(), "secret.json")
 		plain := []byte(`{"client_id":"test"}`)
@@ -282,8 +288,7 @@ func TestWriteEncryptedFile(t *testing.T) {
 	})
 
 	t.Run("read-only target dir returns error", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		keyring.MockInit()
+		setupCryptoEnv(t)
 
 		roDir := t.TempDir()
 		if err := os.Chmod(roDir, 0o555); err != nil {

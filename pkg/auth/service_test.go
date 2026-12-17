@@ -35,7 +35,10 @@ func TestNewY2BService(t *testing.T) {
 	wantOAuthCfg.RedirectURL = DefaultRedirectURL
 	wantToken := &oauth2.Token{AccessToken: "test"}
 
-	rootDir, _ := os.Getwd()
+	rootDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
 	absCred := filepath.Join(rootDir, credFile)
 	absToken := filepath.Join(rootDir, tokenFile)
 	mockFS := fstest.MapFS{
@@ -46,109 +49,64 @@ func TestNewY2BService(t *testing.T) {
 	reader := strings.NewReader("in")
 	writer := &bytes.Buffer{}
 
-	type args struct {
-		opts []Option
+	wantSvc := func(credMeta, tokenMeta sourceMeta) *svc {
+		return &svc{
+			oauthConfig: wantOAuthCfg,
+			credData:    []byte(credential),
+			credMeta:    credMeta,
+			token:       wantToken,
+			tokenMeta:   tokenMeta,
+			scopes:      DefaultScopes,
+			timeout:     defaultCallbackTimeout,
+			browser:     true,
+			interactive: true,
+			ctx:         t.Context(),
+			in:          reader,
+			out:         writer,
+		}
 	}
 
 	tests := []struct {
 		name string
-		args args
-		want Svc
+		opts []Option
+		want *svc
 	}{
 		{
 			name: "with all options - json",
-			args: args{
-				opts: []Option{
-					WithContext(t.Context()),
-					WithCredential(credential, mockFS),
-					WithToken(tokenJSON, mockFS),
-					WithIO(reader, writer),
-				},
+			opts: []Option{
+				WithContext(t.Context()),
+				WithCredential(credential, mockFS),
+				WithToken(tokenJSON, mockFS),
+				WithIO(reader, writer),
 			},
-			want: &svc{
-				oauthConfig: wantOAuthCfg,
-				credData:    []byte(credential),
-				credMeta: sourceMeta{
-					source: "inline",
-				},
-				token: wantToken,
-				tokenMeta: sourceMeta{
-					source: "inline",
-				},
-				scopes:      DefaultScopes,
-				timeout:     defaultCallbackTimeout,
-				browser:     true,
-				interactive: true,
-				ctx:         t.Context(),
-				in:          reader,
-				out:         writer,
-			},
+			want: wantSvc(sourceMeta{source: "inline"}, sourceMeta{source: "inline"}),
 		},
 		{
 			name: "with all options - Base64",
-			args: args{
-				opts: []Option{
-					WithContext(t.Context()),
-					WithCredential(credB64, mockFS),
-					WithToken(tokenB64, mockFS),
-					WithIO(reader, writer),
-				},
+			opts: []Option{
+				WithContext(t.Context()),
+				WithCredential(credB64, mockFS),
+				WithToken(tokenB64, mockFS),
+				WithIO(reader, writer),
 			},
-			want: &svc{
-				oauthConfig: wantOAuthCfg,
-				credData:    []byte(credential),
-				credMeta: sourceMeta{
-					source: "inline",
-				},
-				token: wantToken,
-				tokenMeta: sourceMeta{
-					source: "inline",
-				},
-				scopes:      DefaultScopes,
-				timeout:     defaultCallbackTimeout,
-				browser:     true,
-				interactive: true,
-				ctx:         t.Context(),
-				in:          reader,
-				out:         writer,
-			},
+			want: wantSvc(sourceMeta{source: "inline"}, sourceMeta{source: "inline"}),
 		},
 		{
 			name: "with all options - file",
-			args: args{
-				opts: []Option{
-					WithContext(t.Context()),
-					WithCredential(absCred, mockFS),
-					WithToken(absToken, mockFS),
-					WithIO(reader, writer),
-				},
+			opts: []Option{
+				WithContext(t.Context()),
+				WithCredential(absCred, mockFS),
+				WithToken(absToken, mockFS),
+				WithIO(reader, writer),
 			},
-			want: &svc{
-				oauthConfig: wantOAuthCfg,
-				credData:    []byte(credential),
-				credMeta: sourceMeta{
-					source: "file",
-					path:   absCred,
-				},
-				token: wantToken,
-				tokenMeta: sourceMeta{
-					source: "file",
-					path:   absToken,
-				},
-				scopes:      DefaultScopes,
-				timeout:     defaultCallbackTimeout,
-				browser:     true,
-				interactive: true,
-				ctx:         t.Context(),
-				in:          reader,
-				out:         writer,
-			},
+			want: wantSvc(
+				sourceMeta{source: "file", path: absCred},
+				sourceMeta{source: "file", path: absToken},
+			),
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{WithContext(t.Context())},
-			},
+			opts: []Option{WithContext(t.Context())},
 			want: &svc{
 				scopes:      DefaultScopes,
 				timeout:     defaultCallbackTimeout,
@@ -162,31 +120,13 @@ func TestNewY2BService(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				got := NewY2BService(tt.args.opts...).(*svc)
-				got.openURLFunc = nil
-				got.state = ""
-				want := tt.want.(*svc)
-				want.openURLFunc = nil
-				want.state = ""
-				if !reflect.DeepEqual(got, want) {
-					t.Errorf("NewY2BService() = %+v, want %+v", got, want)
-				}
-			},
-		)
-	}
-}
-
-func TestGetService_Errors(t *testing.T) {
-	fsys := fstest.MapFS{}
-	s := NewY2BService(WithCredential("not-a-valid-json-or-b64", fsys)).(*svc)
-
-	_, err := s.GetService()
-	if err == nil {
-		t.Fatalf("GetService() error = nil, want non-nil")
-	}
-	if !strings.Contains(err.Error(), parseCredFailed) {
-		t.Fatalf("GetService() error = %v, want contains %q", err, parseCredFailed)
+		t.Run(tt.name, func(t *testing.T) {
+			got := NewY2BService(tt.opts...).(*svc)
+			got.openURLFunc = nil
+			got.state = ""
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("NewY2BService() = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
