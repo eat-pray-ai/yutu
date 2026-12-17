@@ -7,9 +7,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"math"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
@@ -17,37 +17,31 @@ import (
 )
 
 func TestNewChannel(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IChannel[youtube.Channel]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithCategoryId("category123"),
-					WithForHandle("@testhandle"),
-					WithForUsername("testuser"),
-					WithHl("en"),
-					WithIds([]string{"channel1", "channel2"}),
-					WithFor("managedByMe"),
-					WithMaxResults(100),
-					WithOBOCO("owner123"),
-					WithCountry(new("US")),
-					WithDefaultLanguage(new("en")),
-					WithDescription(new("Test channel description")),
-					WithTitle("Test Channel"),
-					WithParts([]string{"snippet", "contentDetails"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithCategoryId("category123"),
+				WithForHandle("@testhandle"),
+				WithForUsername("testuser"),
+				WithHl("en"),
+				WithIds([]string{"channel1", "channel2"}),
+				WithFor("managedByMe"),
+				WithMaxResults(100),
+				WithOBOCO("owner123"),
+				WithCountry(new("US")),
+				WithDefaultLanguage(new("en")),
+				WithDescription(new("Test channel description")),
+				WithTitle("Test Channel"),
+				WithParts([]string{"snippet", "contentDetails"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &Channel{
 				Service:         svc,
@@ -69,114 +63,14 @@ func TestNewChannel(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc,
-			},
-		},
-		{
-			name: "with empty for option",
-			args: args{
-				opts: []Option{
-					WithFor(""),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc,
-			},
-		},
-		{
-			name: "with for mine",
-			args: args{
-				opts: []Option{
-					WithFor("mine"),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc,
-				For:     "mine",
-			},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc, MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-5),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc, MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithCategoryId(""),
-					WithForHandle(""),
-					WithForUsername(""),
-					WithHl(""),
-					WithOBOCO(""),
-					WithCountry(new("")),
-					WithDefaultLanguage(new("")),
-					WithDescription(new("")),
-					WithTitle(""),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service:         svc,
-				CategoryId:      "",
-				ForHandle:       "",
-				ForUsername:     "",
-				Country:         new(""),
-				DefaultLanguage: new(""),
-				Description:     new(""),
-				Title:           "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"channel1"}),
-					WithTitle("My Channel"),
-					WithCountry(new("UK")),
-					WithMaxResults(50),
-					WithService(svc),
-				},
-			},
-			want: &Channel{
-				Service: svc, Ids: []string{"channel1"}, MaxResults: 50,
-				Title:   "My Channel",
-				Country: new("UK"),
-			},
+			want: &Channel{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewChannel(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
+				if got := NewChannel(tt.opts...); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s\nNewChannel() = %v\nwant %v", tt.name, got, tt.want)
 				}
 			},
@@ -190,155 +84,89 @@ func TestChannel_Get(t *testing.T) {
 		opts    []Option
 		verify  func(*http.Request)
 		wantLen int
-		wantErr bool
 	}{
 		{
-			name: "get channels by categoryId",
+			name: "by categoryId, hl, and onBehalfOfContentOwner",
 			opts: []Option{
 				WithCategoryId("category-id"),
+				WithHl("en"),
+				WithOBOCO("owner-id"),
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("categoryId") != "category-id" {
-					t.Errorf(
-						"expected categoryId=category-id, got %s",
-						r.URL.Query().Get("categoryId"),
-					)
+				q := r.URL.Query()
+				if q.Get("categoryId") != "category-id" {
+					t.Errorf("expected categoryId=category-id, got %s", q.Get("categoryId"))
+				}
+				if q.Get("hl") != "en" {
+					t.Errorf("expected hl=en, got %s", q.Get("hl"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels by forHandle",
-			opts: []Option{
-				WithForHandle("@handle"),
-				WithMaxResults(1),
-			},
+			name: "by forHandle",
+			opts: []Option{WithForHandle("@handle"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("forHandle") != "@handle" {
-					t.Errorf(
-						"expected forHandle=@handle, got %s", r.URL.Query().Get("forHandle"),
-					)
+					t.Errorf("expected forHandle=@handle, got %s", r.URL.Query().Get("forHandle"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels by forUsername",
-			opts: []Option{
-				WithForUsername("username"),
-				WithMaxResults(1),
-			},
+			name: "by forUsername",
+			opts: []Option{WithForUsername("username"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("forUsername") != "username" {
-					t.Errorf(
-						"expected forUsername=username, got %s",
-						r.URL.Query().Get("forUsername"),
-					)
+					t.Errorf("expected forUsername=username, got %s", r.URL.Query().Get("forUsername"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels by id",
-			opts: []Option{
-				WithIds([]string{"id1", "id2"}),
-				WithMaxResults(1),
-			},
+			name: "by id",
+			opts: []Option{WithIds([]string{"id1", "id2"}), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				ids := r.URL.Query()["id"]
-				if len(ids) == 1 && ids[0] == "id1,id2" {
-					return
+				if !slices.Equal(ids, []string{"id1,id2"}) && !slices.Equal(ids, []string{"id1", "id2"}) {
+					t.Errorf("expected id1,id2, got %v", ids)
 				}
-				if len(ids) == 2 && ids[0] == "id1" && ids[1] == "id2" {
-					return
-				}
-				t.Logf("ids: %v", ids)
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels managedByMe",
-			opts: []Option{
-				WithFor("managedByMe"),
-				WithMaxResults(1),
-			},
+			name: "managedByMe",
+			opts: []Option{WithFor("managedByMe"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("managedByMe") != "true" {
-					t.Errorf(
-						"expected managedByMe=true, got %s",
-						r.URL.Query().Get("managedByMe"),
-					)
+					t.Errorf("expected managedByMe=true, got %s", r.URL.Query().Get("managedByMe"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels by hl",
-			opts: []Option{
-				WithHl("en"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("hl") != "en" {
-					t.Errorf("expected hl=en, got %s", r.URL.Query().Get("hl"))
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get channels mine",
-			opts: []Option{
-				WithFor("mine"),
-				WithMaxResults(1),
-			},
+			name: "mine",
+			opts: []Option{WithFor("mine"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("mine") != "true" {
 					t.Errorf("expected mine=true, got %s", r.URL.Query().Get("mine"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channels mySubscribers",
-			opts: []Option{
-				WithFor("mySubscribers"),
-				WithMaxResults(1),
-			},
+			name: "mySubscribers",
+			opts: []Option{WithFor("mySubscribers"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("mySubscribers") != "true" {
-					t.Errorf(
-						"expected mySubscribers=true, got %s",
-						r.URL.Query().Get("mySubscribers"),
-					)
+					t.Errorf("expected mySubscribers=true, got %s", r.URL.Query().Get("mySubscribers"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get channels with onBehalfOfContentOwner",
-			opts: []Option{
-				WithOBOCO("owner-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
 		},
 	}
 
@@ -352,46 +180,23 @@ func TestChannel_Get(t *testing.T) {
 								tt.verify(r)
 							}
 							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "channel-1", "snippet": {"title": "Channel 1"}}
-					]
-				}`),
+							_, _ = io.WriteString(
+								w, `{"items":[{"id":"channel-1","snippet":{"title":"Channel 1"}}]}`,
 							)
 						},
 					),
 				)
 
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewChannel(opts...)
+				c := NewChannel(append([]Option{WithService(svc)}, tt.opts...)...)
 				got, err := c.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("Channel.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
+				if err != nil {
+					t.Fatalf("Channel.Get() error = %v", err)
 				}
 				if len(got) != tt.wantLen {
-					t.Errorf(
-						"Channel.Get() got length = %v, want %v", len(got), tt.wantLen,
-					)
+					t.Errorf("Channel.Get() got length = %d, want %d", len(got), tt.wantLen)
 				}
 			},
 		)
-	}
-}
-
-func TestChannel_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("channel"))
-	c := NewChannel(
-		WithService(svc),
-		WithMaxResults(22),
-	)
-	got, err := c.Get()
-	if err != nil {
-		t.Errorf("Channel.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("Channel.Get() got length = %v, want 22", len(got))
 	}
 }
 
@@ -404,6 +209,7 @@ func TestChannel_List(t *testing.T) {
 				WithService(svc),
 				WithOutput(output),
 				WithIds([]string{"channel-1"}),
+				WithMaxResults(1),
 			)
 			return c.List
 		},

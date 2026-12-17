@@ -6,15 +6,19 @@ package common
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/jedib0t/go-pretty/v6/table"
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"google.golang.org/api/youtube/v3"
@@ -27,17 +31,17 @@ type testResource struct {
 
 type providerContextKey struct{}
 
-func (r *testResource) GetFields() *Fields {
-	return &r.Fields
-}
-
-func (r *testResource) EnsureService() error {
-	return r.Fields.EnsureService()
-}
-
 // videoExtract is the extract function for Paginate with youtube.VideoListResponse.
 func videoExtract(r *youtube.VideoListResponse) ([]*youtube.Video, string) {
 	return r.Items, r.NextPageToken
+}
+
+func pageJSON(count int, nextToken string) string {
+	items := make([]string, count)
+	for i := range count {
+		items[i] = fmt.Sprintf(`{"id":"v%d"}`, i+1)
+	}
+	return fmt.Sprintf(`{"items":[%s],"nextPageToken":%q}`, strings.Join(items, ","), nextToken)
 }
 
 func TestPaginate(t *testing.T) {
@@ -50,125 +54,65 @@ func TestPaginate(t *testing.T) {
 	}{
 		{
 			name: "single page",
-			handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{
-					"items": [
-						{"id": "v1"},
-						{"id": "v2"}
-					],
-					"nextPageToken": ""
-				}`))
-			}),
+				_, _ = io.WriteString(w, pageJSON(2, ""))
+			},
 			maxResults: 10,
 			wantLen:    2,
-			wantErr:    false,
 		},
 		{
 			name: "multi page",
-			handler: func() http.HandlerFunc {
-				return func(w http.ResponseWriter, r *http.Request) {
-					pageToken := r.URL.Query().Get("pageToken")
-					w.Header().Set("Content-Type", "application/json")
-					switch pageToken {
-					case "":
-						items := make([]string, 20)
-						for i := range 20 {
-							items[i] = fmt.Sprintf(`{"id": "v%d"}`, i+1)
-						}
-						jsonItems := "[" + strings.Join(items, ",") + "]"
-						_, _ = fmt.Fprintf(w, `{
-							"items": %s,
-							"nextPageToken": "page-2"
-						}`, jsonItems)
-					case "page-2":
-						_, _ = w.Write([]byte(`{
-							"items": [{"id": "v21"}, {"id": "v22"}],
-							"nextPageToken": ""
-						}`))
-					}
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Query().Get("pageToken") {
+				case "":
+					_, _ = io.WriteString(w, pageJSON(20, "page-2"))
+				case "page-2":
+					_, _ = io.WriteString(w, pageJSON(2, ""))
 				}
-			}(),
+			},
 			maxResults: 22,
 			wantLen:    22,
-			wantErr:    false,
 		},
 		{
 			name: "zero results",
-			handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{
-					"items": [],
-					"nextPageToken": ""
-				}`))
-			}),
+				_, _ = io.WriteString(w, pageJSON(0, ""))
+			},
 			maxResults: 10,
 			wantLen:    0,
-			wantErr:    false,
 		},
 		{
 			name: "API error first page",
-			handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler: func(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "internal server error", http.StatusInternalServerError)
-			}),
+			},
 			maxResults: 10,
-			wantLen:    0,
 			wantErr:    true,
 		},
 		{
 			name: "API error second page",
-			handler: func() http.HandlerFunc {
-				return func(w http.ResponseWriter, r *http.Request) {
-					pageToken := r.URL.Query().Get("pageToken")
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Query().Get("pageToken") == "" {
 					w.Header().Set("Content-Type", "application/json")
-					if pageToken == "" {
-						items := make([]string, 20)
-						for i := range 20 {
-							items[i] = fmt.Sprintf(`{"id": "v%d"}`, i+1)
-						}
-						jsonItems := "[" + strings.Join(items, ",") + "]"
-						_, _ = fmt.Fprintf(w, `{
-							"items": %s,
-							"nextPageToken": "page-2"
-						}`, jsonItems)
-					} else {
-						http.Error(w, "internal server error", http.StatusInternalServerError)
-					}
+					_, _ = io.WriteString(w, pageJSON(20, "page-2"))
+					return
 				}
-			}(),
+				http.Error(w, "internal server error", http.StatusInternalServerError)
+			},
 			maxResults: 40,
 			wantLen:    20,
 			wantErr:    true,
-		},
-		{
-			name: "maxResults smaller than page",
-			handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				items := make([]string, 5)
-				for i := range 5 {
-					items[i] = fmt.Sprintf(`{"id": "v%d"}`, i+1)
-				}
-				jsonItems := "[" + strings.Join(items, ",") + "]"
-				_, _ = fmt.Fprintf(w, `{
-					"items": %s,
-					"nextPageToken": ""
-				}`, jsonItems)
-			}),
-			maxResults: 5,
-			wantLen:    5,
-			wantErr:    false,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := NewTestService(t, tt.handler)
-			f := &Fields{
-				Service:    svc,
-				MaxResults: tt.maxResults,
-			}
-			call := svc.Videos.List([]string{"id"})
-			got, err := Paginate(f, call, videoExtract, "video list failed")
+			f := &Fields{Service: svc, MaxResults: tt.maxResults}
+			got, err := Paginate(f, svc.Videos.List([]string{"id"}), videoExtract, "video list failed")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Paginate() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -177,12 +121,6 @@ func TestPaginate(t *testing.T) {
 			}
 		})
 	}
-}
-
-type errWriter struct{}
-
-func (errWriter) Write([]byte) (int, error) {
-	return 0, errors.New("write failed")
 }
 
 func TestPrintList(t *testing.T) {
@@ -206,7 +144,7 @@ func TestPrintList(t *testing.T) {
 		{name: "yaml output", output: "yaml"},
 		{name: "table output", output: "table"},
 		{name: "unknown output", output: "unknown", wantEmpty: true},
-		{name: "table write error", output: "table", writer: errWriter{}, wantErr: true},
+		{name: "table write error", output: "table", writer: ErrWriter{}, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -244,33 +182,11 @@ func TestPrintResult(t *testing.T) {
 		wantSub   string
 		wantErr   bool
 	}{
-		{
-			name:      "json output",
-			output:    "json",
-			wantEmpty: false,
-		},
-		{
-			name:      "yaml output",
-			output:    "yaml",
-			wantEmpty: false,
-		},
-		{
-			name:      "silent output",
-			output:    "silent",
-			wantEmpty: true,
-		},
-		{
-			name:      "default output",
-			output:    "",
-			wantEmpty: false,
-			wantSub:   "Video v1 updated",
-		},
-		{
-			name:    "default output write error",
-			output:  "",
-			writer:  errWriter{},
-			wantErr: true,
-		},
+		{name: "json output", output: "json"},
+		{name: "yaml output", output: "yaml"},
+		{name: "silent output", output: "silent", wantEmpty: true},
+		{name: "default output", output: "", wantSub: "Video v1 updated"},
+		{name: "default output write error", output: "", writer: ErrWriter{}, wantErr: true},
 	}
 
 	for _, tt := range tests {
@@ -300,28 +216,19 @@ func TestPrintResult(t *testing.T) {
 	}
 }
 
-func TestPaginationHandler(t *testing.T) {
-	svc := NewTestService(
-		t, PaginationHandler(
-			"custom",
-			func(prefix string, i int) string {
-				return fmt.Sprintf(`{"id":"%s-%d","snippet":{"title":"Title %d"}}`, prefix, i, i)
-			},
-		),
-	)
-
-	items, err := Paginate(
-		&Fields{MaxResults: 22}, svc.Videos.List([]string{"id", "snippet"}),
-		videoExtract, "list failed",
-	)
+func TestUseTempRoot(t *testing.T) {
+	oldRoot := pkg.Root
+	dir := UseTempRoot(t)
+	if err := os.WriteFile(filepath.Join(dir, "sample.txt"), []byte("ok"), 0o600); err != nil {
+		t.Fatalf("WriteFile() error = %v", err)
+	}
+	f, err := pkg.Root.Open("sample.txt")
 	if err != nil {
-		t.Fatalf("Paginate() error = %v", err)
+		t.Fatalf("pkg.Root.Open() error = %v", err)
 	}
-	if len(items) != 22 {
-		t.Fatalf("Paginate() got %d items, want 22", len(items))
-	}
-	if items[0].Id != "custom-0" || items[21].Id != "custom-21" {
-		t.Errorf("Paginate() got first/last IDs = %q/%q", items[0].Id, items[21].Id)
+	_ = f.Close()
+	if pkg.Root == oldRoot {
+		t.Error("UseTempRoot() did not replace pkg.Root")
 	}
 }
 
@@ -349,22 +256,6 @@ func TestRunListTest(t *testing.T) {
 	)
 }
 
-func TestFields_SetContext(t *testing.T) {
-	f := &Fields{}
-	ctx := t.Context()
-	f.SetContext(ctx)
-	if f.Ctx != ctx {
-		t.Error("SetContext did not set context")
-	}
-}
-
-func TestFields_GetFields(t *testing.T) {
-	f := &Fields{}
-	if got := f.GetFields(); got != f {
-		t.Error("GetFields() did not return receiver")
-	}
-}
-
 func TestFields_EnsureService(t *testing.T) {
 	t.Run("service already set", func(t *testing.T) {
 		svc := &youtube.Service{}
@@ -373,7 +264,7 @@ func TestFields_EnsureService(t *testing.T) {
 			t.Errorf("EnsureService() error = %v, want nil", err)
 		}
 		if f.Service != svc {
-			t.Errorf("EnsureService() changed Service pointer")
+			t.Error("EnsureService() changed Service pointer")
 		}
 	})
 
@@ -383,14 +274,12 @@ func TestFields_EnsureService(t *testing.T) {
 
 		wantSvc := &youtube.Service{}
 		ctx := context.WithValue(t.Context(), providerContextKey{}, "test-user")
-		called := false
-		var ctxValue any
+		var called bool
 		SetDefaultServiceProvider(func(gotCtx context.Context) (*youtube.Service, error) {
 			called = true
 			if gotCtx != ctx {
 				t.Errorf("ServiceProvider context = %p, want %p", gotCtx, ctx)
 			}
-			ctxValue = gotCtx.Value(providerContextKey{})
 			return wantSvc, nil
 		})
 
@@ -399,14 +288,8 @@ func TestFields_EnsureService(t *testing.T) {
 		if err := f.EnsureService(); err != nil {
 			t.Fatalf("EnsureService() error = %v, want nil", err)
 		}
-		if !called {
-			t.Fatal("expected DefaultServiceProvider to be called")
-		}
-		if ctxValue != "test-user" {
-			t.Errorf("provider context value = %v, want test-user", ctxValue)
-		}
-		if f.Service != wantSvc {
-			t.Error("EnsureService() did not assign provider service")
+		if !called || f.Service != wantSvc {
+			t.Error("EnsureService() did not invoke provider and assign service")
 		}
 	})
 
@@ -417,22 +300,42 @@ func TestFields_EnsureService(t *testing.T) {
 		t.Chdir(t.TempDir())
 
 		f := &Fields{}
-		err := f.EnsureService()
-		if err == nil {
+		if err := f.EnsureService(); err == nil {
 			t.Fatal("expected credential error when no credentials exist, got nil")
 		}
 	})
 
-	t.Run("falls back with context no token", func(t *testing.T) {
-		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-		t.Setenv("YUTU_CREDENTIAL", "")
-		t.Setenv("YUTU_TOKEN", "")
-		t.Chdir(t.TempDir())
-
-		f := &Fields{}
-		f.SetContext(t.Context())
-		if err := f.EnsureService(); err == nil {
-			t.Fatal("expected credential error when no credentials exist, got nil")
+	t.Run("uses MCP bearer token from context", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			extra   map[string]any
+			wantErr bool
+		}{
+			{name: "valid access token", extra: map[string]any{"access_token": "tok"}},
+			{name: "missing access token", extra: map[string]any{}, wantErr: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				mw := sdkauth.RequireBearerToken(func(context.Context, string, *http.Request) (*sdkauth.TokenInfo, error) {
+					return &sdkauth.TokenInfo{
+						Expiration: time.Now().Add(time.Hour),
+						Extra:      tc.extra,
+					}, nil
+				}, nil)
+				var f Fields
+				var err error
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.Header.Set("Authorization", "Bearer tok")
+				mw(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					f.SetContext(r.Context())
+					err = f.EnsureService()
+				})).ServeHTTP(httptest.NewRecorder(), req)
+				if (err != nil) != tc.wantErr {
+					t.Fatalf("EnsureService() error = %v, wantErr %v", err, tc.wantErr)
+				}
+				if !tc.wantErr && f.Service == nil {
+					t.Error("EnsureService() did not initialize Service")
+				}
+			})
 		}
 	})
 }
@@ -448,13 +351,6 @@ func TestSetDefaultServiceProvider_NilRestoresDefault(t *testing.T) {
 
 	if DefaultServiceProvider == nil {
 		t.Fatal("DefaultServiceProvider is nil")
-	}
-}
-
-func TestTokenInfoFromContext_Nil(t *testing.T) {
-	info := sdkauth.TokenInfoFromContext(t.Context())
-	if info != nil {
-		t.Error("expected nil TokenInfo from plain context")
 	}
 }
 
@@ -480,72 +376,34 @@ func TestWithMaxResults(t *testing.T) {
 	}
 }
 
-func TestWithContext(t *testing.T) {
+func TestFields_Options(t *testing.T) {
 	ctx := context.WithValue(t.Context(), providerContextKey{}, "value")
-	r := &testResource{}
-
-	WithContext[*testResource](ctx)(r)
-
-	if r.Ctx != ctx {
-		t.Error("WithContext() did not set context")
-	}
-}
-
-func TestWithIds(t *testing.T) {
-	r := &testResource{}
-	ids := []string{"id1", "id2", "id3"}
-	WithIds[*testResource](ids)(r)
-	if !slices.Equal(r.Ids, ids) {
-		t.Errorf("WithIds() = %v, want %v", r.Ids, ids)
-	}
-}
-
-func TestWithParts(t *testing.T) {
-	r := &testResource{}
-	parts := []string{"snippet", "contentDetails"}
-	WithParts[*testResource](parts)(r)
-	if !slices.Equal(r.Parts, parts) {
-		t.Errorf("WithParts() = %v, want %v", r.Parts, parts)
-	}
-}
-
-func TestWithOutput(t *testing.T) {
-	r := &testResource{}
-	WithOutput[*testResource]("json")(r)
-	if r.Output != "json" {
-		t.Errorf("WithOutput() = %q, want %q", r.Output, "json")
-	}
-}
-
-func TestWithService(t *testing.T) {
-	r := &testResource{}
 	svc := &youtube.Service{}
-	WithService[*testResource](svc)(r)
-	if r.Service != svc {
-		t.Errorf("WithService() did not set service")
-	}
-}
+	ids := []string{"id1", "id2", "id3"}
+	parts := []string{"snippet", "contentDetails"}
 
-func TestWithHl(t *testing.T) {
 	r := &testResource{}
-	WithHl[*testResource]("en")(r)
-	if r.Hl != "en" {
-		t.Errorf("WithHl() = %q, want %q", r.Hl, "en")
+	if r.GetFields() != &r.Fields {
+		t.Fatal("GetFields() did not return embedded Fields")
 	}
-}
 
-func TestWithChannelId(t *testing.T) {
-	r := &testResource{}
-	WithChannelId[*testResource]("chan-123")(r)
-	if r.ChannelId != "chan-123" {
-		t.Errorf("WithChannelId() = %q, want %q", r.ChannelId, "chan-123")
+	for _, opt := range []func(*testResource){
+		WithContext[*testResource](ctx),
+		WithIds[*testResource](ids),
+		WithParts[*testResource](parts),
+		WithOutput[*testResource]("json"),
+		WithService[*testResource](svc),
+		WithHl[*testResource]("en"),
+		WithChannelId[*testResource]("chan-123"),
+		WithOBOCO[*testResource]("owner-456"),
+	} {
+		opt(r)
 	}
-}
 
-func TestWithOBOCO(t *testing.T) {
-	r := &testResource{}
-	WithOBOCO[*testResource]("owner-456")(r)
-	if r.OBOCO != "owner-456" {
-		t.Errorf("WithOBOCO() = %q, want %q", r.OBOCO, "owner-456")
+	if r.Ctx != ctx || r.Service != svc || r.Output != "json" || r.Hl != "en" || r.ChannelId != "chan-123" || r.OBOCO != "owner-456" {
+		t.Errorf("Fields options mismatch: %+v", r.Fields)
+	}
+	if !slices.Equal(r.Ids, ids) || !slices.Equal(r.Parts, parts) {
+		t.Errorf("Fields slices mismatch: ids=%v parts=%v", r.Ids, r.Parts)
 	}
 }

@@ -26,6 +26,7 @@ go_test(
     srcs = ["common_test.go"],
     embed = [":common"],
     deps = [
+        "//pkg",
         "@com_github_jedib0t_go_pretty_v6//table",
         "@com_github_modelcontextprotocol_go_sdk//auth",
         "@org_golang_google_api//youtube/v3:youtube",

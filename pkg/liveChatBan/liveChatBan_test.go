@@ -15,30 +15,24 @@ import (
 )
 
 func TestNewLiveChatBan(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want ILiveChatBan
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"ban1", "ban2"}),
-					WithLiveChatId("liveChat123"),
-					WithBannedUserChannelId("channel456"),
-					WithBanDurationSeconds(300),
-					WithBanType("temporary"),
-					WithParts([]string{"snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"ban1", "ban2"}),
+				WithLiveChatId("liveChat123"),
+				WithBannedUserChannelId("channel456"),
+				WithBanDurationSeconds(300),
+				WithBanType("temporary"),
+				WithParts([]string{"snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &LiveChatBan{
 				Service:             svc,
@@ -53,65 +47,14 @@ func TestNewLiveChatBan(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &LiveChatBan{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithLiveChatId(""),
-					WithBannedUserChannelId(""),
-					WithBanType(""),
-				},
-			},
-			want: &LiveChatBan{
-				Fields:              common.Fields{},
-				LiveChatId:          "",
-				BannedUserChannelId: "",
-				BanType:             "",
-			},
-		},
-		{
-			name: "with permanent ban",
-			args: args{
-				opts: []Option{
-					WithLiveChatId("chat789"),
-					WithBannedUserChannelId("user123"),
-					WithBanType("permanent"),
-				},
-			},
-			want: &LiveChatBan{
-				Fields:              common.Fields{},
-				LiveChatId:          "chat789",
-				BannedUserChannelId: "user123",
-				BanType:             "permanent",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithLiveChatId("chat456"),
-					WithBanType("temporary"),
-					WithBanDurationSeconds(600),
-				},
-			},
-			want: &LiveChatBan{
-				Fields:             common.Fields{},
-				LiveChatId:         "chat456",
-				BanType:            "temporary",
-				BanDurationSeconds: 600,
-			},
+			want: &LiveChatBan{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewLiveChatBan(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewLiveChatBan(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewLiveChatBan() = %v\nwant %v", tt.name, got, tt.want)

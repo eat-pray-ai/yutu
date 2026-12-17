@@ -14,28 +14,22 @@ import (
 )
 
 func TestNewVideoCategory(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IVideoCategory[youtube.VideoCategory]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"cat1", "cat2"}),
-					WithHl("en"),
-					WithRegionCode("US"),
-					WithParts([]string{"snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"cat1", "cat2"}),
+				WithHl("en"),
+				WithRegionCode("US"),
+				WithParts([]string{"snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &VideoCategory{
 				Service:    svc,
@@ -48,43 +42,14 @@ func TestNewVideoCategory(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &VideoCategory{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithHl(""),
-					WithRegionCode(""),
-				},
-			},
-			want: &VideoCategory{
-				Hl:         "",
-				RegionCode: "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithHl("ja"),
-					WithRegionCode("JP"),
-				},
-			},
-			want: &VideoCategory{
-				Hl:         "ja",
-				RegionCode: "JP",
-			},
+			want: &VideoCategory{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewVideoCategory(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewVideoCategory(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewVideoCategory() = %v\nwant %v", tt.name, got, tt.want)
@@ -103,17 +68,20 @@ func TestVideoCategory_Get(t *testing.T) {
 		wantErr bool
 	}{
 		{
-			name: "get video categories by id",
+			name: "get video categories by id and hl",
 			opts: []Option{
 				WithIds([]string{"category-id"}),
+				WithHl("es"),
 			},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("id") != "category-id" {
 					t.Errorf("expected id=category-id, got %s", r.URL.Query().Get("id"))
 				}
+				if r.URL.Query().Get("hl") != "es" {
+					t.Errorf("expected hl=es, got %s", r.URL.Query().Get("hl"))
+				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
 			name: "get video categories by regionCode",
@@ -128,21 +96,6 @@ func TestVideoCategory_Get(t *testing.T) {
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get video categories with hl",
-			opts: []Option{
-				WithHl("es"),
-				WithIds([]string{"category-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("hl") != "es" {
-					t.Errorf("expected hl=es, got %s", r.URL.Query().Get("hl"))
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
 		},
 	}
 

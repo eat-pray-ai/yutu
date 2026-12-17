@@ -15,31 +15,25 @@ import (
 )
 
 func TestNewAbuseReport(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IAbuseReport
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithAbuseTypes([]string{"spam", "harassment"}),
-					WithDescription("This video contains spam"),
-					WithSubjectId("video123"),
-					WithSubjectTypeId("video"),
-					WithSubjectUrl("https://youtube.com/watch?v=video123"),
-					WithRelatedEntityId("channel456"),
-					WithParts([]string{"snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithAbuseTypes([]string{"spam", "harassment"}),
+				WithDescription("This video contains spam"),
+				WithSubjectId("video123"),
+				WithSubjectTypeId("video"),
+				WithSubjectUrl("https://youtube.com/watch?v=video123"),
+				WithRelatedEntityId("channel456"),
+				WithParts([]string{"snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &AbuseReport{
 				Service:         svc,
@@ -55,49 +49,14 @@ func TestNewAbuseReport(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &AbuseReport{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithDescription(""),
-					WithSubjectId(""),
-					WithSubjectTypeId(""),
-				},
-			},
-			want: &AbuseReport{
-				Fields:        common.Fields{},
-				Description:   "",
-				SubjectId:     "",
-				SubjectTypeId: "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithAbuseTypes([]string{"violence"}),
-					WithSubjectId("video789"),
-					WithDescription("Violent content"),
-				},
-			},
-			want: &AbuseReport{
-				Fields:      common.Fields{},
-				AbuseTypes:  []string{"violence"},
-				SubjectId:   "video789",
-				Description: "Violent content",
-			},
+			want: &AbuseReport{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewAbuseReport(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewAbuseReport(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewAbuseReport() = %v\nwant %v", tt.name, got, tt.want)

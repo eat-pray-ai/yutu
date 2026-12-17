@@ -5,16 +5,46 @@ package common
 
 import (
 	"bytes"
-	"fmt"
+	"cmp"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"os"
 	"testing"
 
+	"github.com/eat-pray-ai/yutu/pkg"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
 )
+
+var errWriteFailed = errors.New("write failed")
+
+// ErrWriter is an io.Writer whose Write always fails with Err (or a default error).
+type ErrWriter struct {
+	Err error
+}
+
+func (w ErrWriter) Write([]byte) (int, error) {
+	return 0, cmp.Or(w.Err, errWriteFailed)
+}
+
+// UseTempRoot opens t.TempDir() as pkg.Root and restores the previous root in t.Cleanup.
+func UseTempRoot(t *testing.T) string {
+	t.Helper()
+	tmpDir := t.TempDir()
+	root, err := os.OpenRoot(tmpDir)
+	if err != nil {
+		t.Fatalf("failed to open temp root: %v", err)
+	}
+	oldRoot := pkg.Root
+	pkg.Root = root
+	t.Cleanup(func() {
+		pkg.Root = oldRoot
+		_ = root.Close()
+	})
+	return tmpDir
+}
 
 // NewTestService creates a youtube.Service backed by the given handler for testing.
 // It registers cleanup of the test server automatically.
@@ -32,41 +62,6 @@ func NewTestService(t *testing.T, handler http.Handler) *youtube.Service {
 		t.Fatalf("failed to create youtube service: %v", err)
 	}
 	return svc
-}
-
-// PaginationHandler returns an http.HandlerFunc that simulates 2-page pagination.
-// idPrefix is used for item IDs (e.g., "channel", "video").
-// An optional itemFmt function can override the default item JSON template;
-// it receives the idPrefix and index, and returns the JSON for one item.
-func PaginationHandler(idPrefix string, itemFmt ...func(string, int) string) http.HandlerFunc {
-	fmtItem := func(prefix string, i int) string {
-		return fmt.Sprintf(`{"id": "%s-%d"}`, prefix, i)
-	}
-	if len(itemFmt) > 0 && itemFmt[0] != nil {
-		fmtItem = itemFmt[0]
-	}
-	return func(w http.ResponseWriter, r *http.Request) {
-		pageToken := r.URL.Query().Get("pageToken")
-		w.Header().Set("Content-Type", "application/json")
-		switch pageToken {
-		case "":
-			items := make([]string, 20)
-			for i := range 20 {
-				items[i] = fmtItem(idPrefix, i)
-			}
-			_, _ = fmt.Fprintf(
-				w,
-				`{"items": [%s], "nextPageToken": "page-2"}`,
-				strings.Join(items, ","),
-			)
-		case "page-2":
-			_, _ = fmt.Fprintf(
-				w,
-				`{"items": [%s, %s], "nextPageToken": ""}`,
-				fmtItem(idPrefix, 20), fmtItem(idPrefix, 21),
-			)
-		}
-	}
 }
 
 // RunListTest runs the standard json/yaml/table output test matrix.

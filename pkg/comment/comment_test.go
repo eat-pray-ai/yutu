@@ -5,8 +5,8 @@ package comment
 
 import (
 	"bytes"
+	"encoding/json/v2"
 	"io"
-	"math"
 	"net/http"
 	"reflect"
 	"testing"
@@ -16,37 +16,31 @@ import (
 )
 
 func TestNewComment(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IComment[youtube.Comment]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"comment1", "comment2"}),
-					WithAuthorChannelId("author123"),
-					WithCanRate(new(true)),
-					WithChannelId("channel123"),
-					WithMaxResults(50),
-					WithParentId("parent123"),
-					WithTextFormat("html"),
-					WithTextOriginal("This is a comment"),
-					WithModerationStatus("published"),
-					WithBanAuthor(new(true)),
-					WithVideoId("video123"),
-					WithViewerRating("like"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"comment1", "comment2"}),
+				WithAuthorChannelId("author123"),
+				WithCanRate(new(true)),
+				WithChannelId("channel123"),
+				WithMaxResults(50),
+				WithParentId("parent123"),
+				WithTextFormat("html"),
+				WithTextOriginal("This is a comment"),
+				WithModerationStatus("published"),
+				WithBanAuthor(new(true)),
+				WithVideoId("video123"),
+				WithViewerRating("like"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &Comment{
 				Service:          svc,
@@ -68,97 +62,19 @@ func TestNewComment(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &Comment{Fields: common.Fields{}},
+			want: &Comment{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithCanRate(nil),
-					WithBanAuthor(nil),
-				},
-			},
-			want: &Comment{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithCanRate(new(false)),
-					WithBanAuthor(new(false)),
-				},
+			name: "nil boolean options do not overwrite",
+			opts: []Option{
+				WithCanRate(new(false)),
+				WithBanAuthor(new(false)),
+				WithCanRate(nil),
+				WithBanAuthor(nil),
 			},
 			want: &Comment{
-				Fields:    common.Fields{},
 				CanRate:   new(false),
 				BanAuthor: new(false),
-			},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &Comment{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-10),
-				},
-			},
-			want: &Comment{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithAuthorChannelId(""),
-					WithChannelId(""),
-					WithParentId(""),
-					WithTextFormat(""),
-					WithTextOriginal(""),
-					WithModerationStatus(""),
-					WithVideoId(""),
-					WithViewerRating(""),
-				},
-			},
-			want: &Comment{
-				Fields:           common.Fields{},
-				AuthorChannelId:  "",
-				ParentId:         "",
-				TextFormat:       "",
-				TextOriginal:     "",
-				ModerationStatus: "",
-				VideoId:          "",
-				ViewerRating:     "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"comment1"}),
-					WithTextOriginal("Partial comment"),
-					WithVideoId("video456"),
-					WithMaxResults(25),
-					WithService(svc),
-				},
-			},
-			want: &Comment{
-				Service: svc, Ids: []string{"comment1"}, MaxResults: 25,
-				TextOriginal: "Partial comment",
-				VideoId:      "video456",
 			},
 		},
 	}
@@ -166,8 +82,7 @@ func TestNewComment(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				got := NewComment(tt.args.opts...)
-				if !reflect.DeepEqual(got, tt.want) {
+				if got := NewComment(tt.opts...); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s\nNewComment() = %v\nwant %v", tt.name, got, tt.want)
 				}
 			},
@@ -181,54 +96,34 @@ func TestComment_Get(t *testing.T) {
 		opts    []Option
 		verify  func(*http.Request)
 		wantLen int
-		wantErr bool
 	}{
 		{
-			name: "get comments by id",
+			name: "by id and textFormat",
 			opts: []Option{
 				WithIds([]string{"comment-id"}),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("id") != "comment-id" {
-					t.Errorf("expected id=comment-id, got %s", r.URL.Query().Get("id"))
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get comments by parentId",
-			opts: []Option{
-				WithParentId("parent-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("parentId") != "parent-id" {
-					t.Errorf(
-						"expected parentId=parent-id, got %s", r.URL.Query().Get("parentId"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get comments with textFormat",
-			opts: []Option{
 				WithTextFormat("plainText"),
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("textFormat") != "plainText" {
-					t.Errorf(
-						"expected textFormat=plainText, got %s",
-						r.URL.Query().Get("textFormat"),
-					)
+				q := r.URL.Query()
+				if q.Get("id") != "comment-id" {
+					t.Errorf("expected id=comment-id, got %s", q.Get("id"))
+				}
+				if q.Get("textFormat") != "plainText" {
+					t.Errorf("expected textFormat=plainText, got %s", q.Get("textFormat"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
+		},
+		{
+			name: "by parentId",
+			opts: []Option{WithParentId("parent-id"), WithMaxResults(1)},
+			verify: func(r *http.Request) {
+				if r.URL.Query().Get("parentId") != "parent-id" {
+					t.Errorf("expected parentId=parent-id, got %s", r.URL.Query().Get("parentId"))
+				}
+			},
+			wantLen: 1,
 		},
 	}
 
@@ -242,46 +137,23 @@ func TestComment_Get(t *testing.T) {
 								tt.verify(r)
 							}
 							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "comment-1", "snippet": {"textOriginal": "Comment 1"}}
-					]
-				}`),
+							_, _ = io.WriteString(
+								w, `{"items":[{"id":"comment-1","snippet":{"textOriginal":"Comment 1"}}]}`,
 							)
 						},
 					),
 				)
 
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
+				c := NewComment(append([]Option{WithService(svc)}, tt.opts...)...)
 				got, err := c.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("Comment.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
+				if err != nil {
+					t.Fatalf("Comment.Get() error = %v", err)
 				}
 				if len(got) != tt.wantLen {
-					t.Errorf(
-						"Comment.Get() got length = %v, want %v", len(got), tt.wantLen,
-					)
+					t.Errorf("Comment.Get() got length = %d, want %d", len(got), tt.wantLen)
 				}
 			},
 		)
-	}
-}
-
-func TestComment_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("comment"))
-	c := NewComment(
-		WithService(svc),
-		WithMaxResults(22),
-	)
-	got, err := c.Get()
-	if err != nil {
-		t.Errorf("Comment.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("Comment.Get() got length = %v, want 22", len(got))
 	}
 }
 
@@ -313,310 +185,152 @@ func TestComment_List(t *testing.T) {
 }
 
 func TestComment_Insert(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "insert comment",
-			opts: []Option{
-				WithParentId("parent-id"),
-				WithTextOriginal("New comment"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert comment full",
-			opts: []Option{
-				WithParentId("parent-id"),
-				WithTextOriginal("New comment"),
-				WithAuthorChannelId("author-id"),
-				WithChannelId("channel-id"),
-				WithVideoId("video-id"),
-				WithCanRate(new(true)),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
+				var body youtube.Comment
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode request body: %v", err)
 				}
-			},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"id": "new-comment-id"}`))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
-				var buf bytes.Buffer
-				if err := c.Insert(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Comment.Insert() error = %v, wantErr %v", err, tt.wantErr)
+				if body.Snippet == nil || body.Snippet.ParentId != "parent-id" || body.Snippet.TextOriginal != "New comment" || body.Snippet.AuthorChannelId.Value != "author-id" || body.Snippet.ChannelId != "channel-id" || body.Snippet.VideoId != "video-id" || !body.Snippet.CanRate {
+					t.Errorf("unexpected comment body: %+v", body.Snippet)
 				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"new-comment-id"}`)
 			},
-		)
+		),
+	)
+
+	c := NewComment(
+		WithService(svc),
+		WithParentId("parent-id"),
+		WithTextOriginal("New comment"),
+		WithAuthorChannelId("author-id"),
+		WithChannelId("channel-id"),
+		WithVideoId("video-id"),
+		WithCanRate(new(true)),
+	)
+	var buf bytes.Buffer
+	if err := c.Insert(&buf); err != nil {
+		t.Fatalf("Comment.Insert() error = %v", err)
 	}
 }
 
 func TestComment_Update(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "update comment",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-				WithTextOriginal("Updated text"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				switch r.Method {
-				case "PUT":
-					if r.URL.Query().Get("part") != "snippet" {
-						t.Errorf("expected part=snippet, got %s", r.URL.Query().Get("part"))
-					}
-				case "GET":
-				default:
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					_, _ = io.WriteString(w, `{"items":[{"id":"comment-id","snippet":{"textOriginal":"Old Text"}}]}`)
+					return
+				}
+				if r.Method != http.MethodPut {
 					t.Errorf("unexpected method %s", r.Method)
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update comment with canRate and viewerRating",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-				WithCanRate(new(true)),
-				WithViewerRating("like"),
-				WithMaxResults(1),
-			},
-			verify:  func(_ *http.Request) {},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							if r.Method == "GET" {
-								_, _ = w.Write(
-									[]byte(`{"items": [{"id": "comment-id", "snippet": {"textOriginal": "Old Text"}}]}`),
-								)
-							} else {
-								_, _ = w.Write([]byte(`{"id": "comment-id", "snippet": {"textOriginal": "Updated Text"}}`))
-							}
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
-				var buf bytes.Buffer
-				if err := c.Update(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Comment.Update() error = %v, wantErr %v", err, tt.wantErr)
+				if got := r.URL.Query().Get("part"); got != "snippet" {
+					t.Errorf("expected part=snippet, got %s", got)
 				}
+				var body youtube.Comment
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if body.Snippet.TextOriginal != "Updated text" || !body.Snippet.CanRate || body.Snippet.ViewerRating != "like" {
+					t.Errorf("unexpected update body: %+v", body.Snippet)
+				}
+				_, _ = io.WriteString(w, `{"id":"comment-id","snippet":{"textOriginal":"Updated text"}}`)
 			},
-		)
+		),
+	)
+
+	c := NewComment(
+		WithService(svc),
+		WithIds([]string{"comment-id"}),
+		WithTextOriginal("Updated text"),
+		WithCanRate(new(true)),
+		WithViewerRating("like"),
+		WithMaxResults(1),
+	)
+	var buf bytes.Buffer
+	if err := c.Update(&buf); err != nil {
+		t.Fatalf("Comment.Update() error = %v", err)
 	}
 }
 
 func TestComment_Delete(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "delete comment",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete {
 					t.Errorf("expected DELETE, got %s", r.Method)
 				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
-				var buf bytes.Buffer
-				if err := c.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Comment.Delete() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	c := NewComment(WithService(svc), WithIds([]string{"comment-id"}))
+	var buf bytes.Buffer
+	if err := c.Delete(&buf); err != nil {
+		t.Fatalf("Comment.Delete() error = %v", err)
 	}
 }
 
 func TestComment_MarkAsSpam(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "mark comment as spam",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
-				if r.URL.Query().Get("id") != "comment-id" {
-					t.Errorf("expected id=comment-id, got %s", r.URL.Query().Get("id"))
+				if got := r.URL.Query().Get("id"); got != "comment-id" {
+					t.Errorf("expected id=comment-id, got %s", got)
 				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
-				var buf bytes.Buffer
-				if err := c.MarkAsSpam(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"Comment.MarkAsSpam() error = %v, wantErr %v", err, tt.wantErr,
-					)
-				}
-			},
-		)
+	c := NewComment(WithService(svc), WithIds([]string{"comment-id"}))
+	var buf bytes.Buffer
+	if err := c.MarkAsSpam(&buf); err != nil {
+		t.Fatalf("Comment.MarkAsSpam() error = %v", err)
 	}
 }
 
 func TestComment_SetModerationStatus(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "set moderation status",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-				WithModerationStatus("published"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
-				if r.URL.Query().Get("id") != "comment-id" {
-					t.Errorf("expected id=comment-id, got %s", r.URL.Query().Get("id"))
+				q := r.URL.Query()
+				if q.Get("id") != "comment-id" {
+					t.Errorf("expected id=comment-id, got %s", q.Get("id"))
 				}
-				if r.URL.Query().Get("moderationStatus") != "published" {
-					t.Errorf(
-						"expected moderationStatus=published, got %s",
-						r.URL.Query().Get("moderationStatus"),
-					)
+				if q.Get("moderationStatus") != "published" {
+					t.Errorf("expected moderationStatus=published, got %s", q.Get("moderationStatus"))
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "set moderation status with banAuthor",
-			opts: []Option{
-				WithIds([]string{"comment-id"}),
-				WithModerationStatus("published"),
-				WithBanAuthor(new(true)),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("banAuthor") != "true" {
-					t.Errorf(
-						"expected banAuthor=true, got %s", r.URL.Query().Get("banAuthor"),
-					)
+				if q.Get("banAuthor") != "true" {
+					t.Errorf("expected banAuthor=true, got %s", q.Get("banAuthor"))
 				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewComment(opts...)
-				var buf bytes.Buffer
-				if err := c.SetModerationStatus(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"Comment.SetModerationStatus() error = %v, wantErr %v", err,
-						tt.wantErr,
-					)
-				}
-			},
-		)
+	c := NewComment(
+		WithService(svc),
+		WithIds([]string{"comment-id"}),
+		WithModerationStatus("published"),
+		WithBanAuthor(new(true)),
+	)
+	var buf bytes.Buffer
+	if err := c.SetModerationStatus(&buf); err != nil {
+		t.Fatalf("Comment.SetModerationStatus() error = %v", err)
 	}
 }

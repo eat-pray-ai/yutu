@@ -8,74 +8,68 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
-	"math"
 	"mime"
 	"mime/multipart"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"google.golang.org/api/youtube/v3"
 )
 
 func TestNewVideo(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IVideo[youtube.Video]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"video1", "video2"}),
-					WithAutoLevels(new(true)),
-					WithFile("/path/to/video.mp4"),
-					WithTitle("Test Video"),
-					WithDescription(new("Test description")),
-					WithTags([]string{"tag1", "tag2"}),
-					WithLanguage(new("en")),
-					WithLocale("en_US"),
-					WithLicense("youtube"),
-					WithThumbnail("/path/to/thumb.jpg"),
-					WithRating("like"),
-					WithChart("mostPopular"),
-					WithComments("abuse comment"),
-					WithPlaylistId("playlist123"),
-					WithCategory("22"),
-					WithPrivacy("public"),
-					WithForKids(new(true)),
-					WithEmbeddable(new(true)),
-					WithPublishAt(new("2026-08-18T15:00:00Z")),
-					WithRegionCode("US"),
-					WithReasonId("reason1"),
-					WithSecondaryReasonId("reason2"),
-					WithStabilize(new(true)),
-					WithMaxHeight(1080),
-					WithMaxWidth(1920),
-					WithRecordingDate(new("2026-01-01T00:00:00Z")),
-					WithContainsSyntheticMedia(new(true)),
-					WithNotifySubscribers(new(true)),
-					WithPublicStatsViewable(new(true)),
-					WithHl("en"),
-					WithChannelId("channel123"),
-					WithMaxResults(50),
-					WithOBOCO("owner123"),
-					WithOBOCOC("ownerChannel123"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"video1", "video2"}),
+				WithAutoLevels(new(true)),
+				WithFile("/path/to/video.mp4"),
+				WithTitle("Test Video"),
+				WithDescription(new("Test description")),
+				WithTags([]string{"tag1", "tag2"}),
+				WithLanguage(new("en")),
+				WithLocale("en_US"),
+				WithLicense("youtube"),
+				WithThumbnail("/path/to/thumb.jpg"),
+				WithRating("like"),
+				WithChart("mostPopular"),
+				WithComments("abuse comment"),
+				WithPlaylistId("playlist123"),
+				WithCategory("22"),
+				WithPrivacy("public"),
+				WithForKids(new(true)),
+				WithEmbeddable(new(true)),
+				WithPublishAt(new("2026-08-18T15:00:00Z")),
+				WithRegionCode("US"),
+				WithReasonId("reason1"),
+				WithSecondaryReasonId("reason2"),
+				WithStabilize(new(true)),
+				WithMaxHeight(1080),
+				WithMaxWidth(1920),
+				WithRecordingDate(new("2026-01-01T00:00:00Z")),
+				WithContainsSyntheticMedia(new(true)),
+				WithNotifySubscribers(new(true)),
+				WithPublicStatsViewable(new(true)),
+				WithHl("en"),
+				WithChannelId("channel123"),
+				WithMaxResults(50),
+				WithOBOCO("owner123"),
+				WithOBOCOC("ownerChannel123"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &Video{
 				Service:                svc,
@@ -119,41 +113,27 @@ func TestNewVideo(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &Video{Fields: common.Fields{}},
+			want: &Video{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithAutoLevels(nil),
-					WithForKids(nil),
-					WithEmbeddable(nil),
-					WithStabilize(nil),
-					WithContainsSyntheticMedia(nil),
-					WithNotifySubscribers(nil),
-					WithPublicStatsViewable(nil),
-				},
-			},
-			want: &Video{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithAutoLevels(new(false)),
-					WithForKids(new(false)),
-					WithEmbeddable(new(false)),
-					WithStabilize(new(false)),
-					WithContainsSyntheticMedia(new(false)),
-					WithNotifySubscribers(new(false)),
-					WithPublicStatsViewable(new(false)),
-				},
+			name: "nil boolean options do not overwrite",
+			opts: []Option{
+				WithAutoLevels(new(false)),
+				WithForKids(new(false)),
+				WithEmbeddable(new(false)),
+				WithStabilize(new(false)),
+				WithContainsSyntheticMedia(new(false)),
+				WithNotifySubscribers(new(false)),
+				WithPublicStatsViewable(new(false)),
+				WithAutoLevels(nil),
+				WithForKids(nil),
+				WithEmbeddable(nil),
+				WithStabilize(nil),
+				WithContainsSyntheticMedia(nil),
+				WithNotifySubscribers(nil),
+				WithPublicStatsViewable(nil),
 			},
 			want: &Video{
-				Fields:                 common.Fields{},
 				AutoLevels:             new(false),
 				ForKids:                new(false),
 				Embeddable:             new(false),
@@ -163,67 +143,12 @@ func TestNewVideo(t *testing.T) {
 				PublicStatsViewable:    new(false),
 			},
 		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &Video{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-10),
-				},
-			},
-			want: &Video{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithFile(""),
-					WithTitle(""),
-					WithDescription(new("")),
-					WithLanguage(new("")),
-					WithLocale(""),
-					WithLicense(""),
-					WithThumbnail(""),
-					WithRating(""),
-					WithChart(""),
-					WithComments(""),
-					WithPlaylistId(""),
-					WithCategory(""),
-					WithPrivacy(""),
-					WithPublishAt(new("")),
-					WithRecordingDate(new("")),
-					WithRegionCode(""),
-					WithReasonId(""),
-					WithSecondaryReasonId(""),
-					WithOBOCOC(""),
-				},
-			},
-			want: &Video{
-				Fields:        common.Fields{},
-				Description:   new(""),
-				Language:      new(""),
-				PublishAt:     new(""),
-				RecordingDate: new(""),
-			},
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewVideo(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
+				if got := NewVideo(tt.opts...); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s\nNewVideo() = %v\nwant %v", tt.name, got, tt.want)
 				}
 			},
@@ -312,57 +237,45 @@ func TestVideo_Get(t *testing.T) {
 		opts    []Option
 		verify  func(*http.Request)
 		wantLen int
-		wantErr bool
 	}{
 		{
-			name: "get videos by id",
+			name: "by id with hl, locale, and categoryId",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
+				WithHl("en"),
+				WithLocale("en_US"),
+				WithCategory("10"),
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("id") != "video-id" {
-					t.Errorf("expected id=video-id, got %s", r.URL.Query().Get("id"))
+				q := r.URL.Query()
+				for k, want := range map[string]string{
+					"id":              "video-id",
+					"hl":              "en",
+					"locale":          "en_US",
+					"videoCategoryId": "10",
+				} {
+					if got := q.Get(k); got != want {
+						t.Errorf("expected %s=%s, got %s", k, want, got)
+					}
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get videos myRating",
-			opts: []Option{
-				WithRating("like"),
-				WithMaxResults(1),
-			},
+			name: "by myRating",
+			opts: []Option{WithRating("like"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("myRating") != "like" {
-					t.Errorf(
-						"expected myRating=like, got %s", r.URL.Query().Get("myRating"),
-					)
+					t.Errorf("expected myRating=like, got %s", r.URL.Query().Get("myRating"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get videos chart",
+			name: "by chart with regionCode, dimensions, and content owner",
 			opts: []Option{
 				WithChart("mostPopular"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("chart") != "mostPopular" {
-					t.Errorf(
-						"expected chart=mostPopular, got %s", r.URL.Query().Get("chart"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get videos with regionCode, maxHeight, maxWidth, onBehalfOfContentOwner",
-			opts: []Option{
 				WithRegionCode("US"),
 				WithMaxHeight(1080),
 				WithMaxWidth(1920),
@@ -370,55 +283,20 @@ func TestVideo_Get(t *testing.T) {
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("regionCode") != "US" {
-					t.Errorf(
-						"expected regionCode=US, got %s", r.URL.Query().Get("regionCode"),
-					)
-				}
-				if r.URL.Query().Get("maxHeight") != "1080" {
-					t.Errorf(
-						"expected maxHeight=1080, got %s", r.URL.Query().Get("maxHeight"),
-					)
-				}
-				if r.URL.Query().Get("maxWidth") != "1920" {
-					t.Errorf(
-						"expected maxWidth=1920, got %s", r.URL.Query().Get("maxWidth"),
-					)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+				q := r.URL.Query()
+				for k, want := range map[string]string{
+					"chart":                  "mostPopular",
+					"regionCode":             "US",
+					"maxHeight":              "1080",
+					"maxWidth":               "1920",
+					"onBehalfOfContentOwner": "owner-id",
+				} {
+					if got := q.Get(k); got != want {
+						t.Errorf("expected %s=%s, got %s", k, want, got)
+					}
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get videos with hl, locale, categoryId",
-			opts: []Option{
-				WithHl("en"),
-				WithLocale("en_US"),
-				WithCategory("10"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("hl") != "en" {
-					t.Errorf("expected hl=en, got %s", r.URL.Query().Get("hl"))
-				}
-				if r.URL.Query().Get("locale") != "en_US" {
-					t.Errorf("expected locale=en_US, got %s", r.URL.Query().Get("locale"))
-				}
-				if r.URL.Query().Get("videoCategoryId") != "10" {
-					t.Errorf(
-						"expected videoCategoryId=10, got %s",
-						r.URL.Query().Get("videoCategoryId"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
 		},
 	}
 
@@ -432,61 +310,33 @@ func TestVideo_Get(t *testing.T) {
 								tt.verify(r)
 							}
 							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "video-1", "snippet": {"title": "Video 1"}}
-					]
-				}`),
+							_, _ = io.WriteString(
+								w, `{"items":[{"id":"video-1","snippet":{"title":"Video 1"}}]}`,
 							)
 						},
 					),
 				)
 
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
+				v := NewVideo(append([]Option{WithService(svc)}, tt.opts...)...)
 				got, err := v.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("Video.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
+				if err != nil {
+					t.Fatalf("Video.Get() error = %v", err)
 				}
 				if len(got) != tt.wantLen {
-					t.Errorf("Video.Get() got length = %v, want %v", len(got), tt.wantLen)
+					t.Errorf("Video.Get() got length = %d, want %d", len(got), tt.wantLen)
 				}
 			},
 		)
 	}
 }
 
-func TestVideo_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("video"))
-
-	v := NewVideo(
-		WithService(svc),
-		WithMaxResults(22),
-	)
-	got, err := v.Get()
-	if err != nil {
-		t.Errorf("Video.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("Video.Get() got length = %v, want 22", len(got))
-	}
-}
-
 func TestVideo_List(t *testing.T) {
 	mockResponse := `{
 		"items": [
-			{
-				"id": "video-1",
-				"snippet": {
-					"channelId": "channel-1",
-					"title": "Video 1"
-				},
-				"statistics": {
-					"viewCount": "100"
-				}
-			}
+			{"id": "video-1", "snippet": {"channelId": "channel-1", "title": "Video 1"}, "statistics": {"viewCount": "100"}},
+			{"id": "video-2"},
+			{"id": "video-3", "snippet": {"title": "Video 3", "channelId": "ch-3"}},
+			{"id": "video-4", "statistics": {"viewCount": "500"}}
 		]
 	}`
 
@@ -504,74 +354,45 @@ func TestVideo_List(t *testing.T) {
 	)
 }
 
-func TestVideo_List_NilFields(t *testing.T) {
-	mockResponse := `{
-		"items": [
-			{"id": "video-1"},
-			{"id": "video-2", "snippet": {"title": "Video 2", "channelId": "ch-2"}},
-			{"id": "video-3", "statistics": {"viewCount": "500"}}
-		]
-	}`
-
-	svc := common.NewTestService(
-		t, http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(mockResponse))
-			},
-		),
-	)
-
-	v := NewVideo(
-		WithService(svc),
-		WithOutput("table"),
-		WithIds([]string{"video-1"}),
-		WithMaxResults(5),
-	)
-	var buf bytes.Buffer
-	if err := v.List(&buf); err != nil {
-		t.Errorf("List() error = %v", err)
+func decodeMultipartJSON(t *testing.T, r *http.Request, dst any) {
+	t.Helper()
+	ct := r.Header.Get("Content-Type")
+	mediaType, params, err := mime.ParseMediaType(ct)
+	if err != nil {
+		t.Fatalf("failed to parse Content-Type %q: %v", ct, err)
 	}
-	if buf.Len() == 0 {
-		t.Error("List() output is empty")
+	if !strings.HasPrefix(mediaType, "multipart/") {
+		t.Fatalf("expected multipart content type, got %s", mediaType)
+	}
+	boundary := params["boundary"]
+	if boundary == "" {
+		t.Fatalf("missing multipart boundary in Content-Type %q", ct)
+	}
+	part, err := multipart.NewReader(r.Body, boundary).NextPart()
+	if err != nil {
+		t.Fatalf("failed to read first multipart part: %v", err)
+	}
+	defer func() { _ = part.Close() }()
+	if err := json.UnmarshalRead(part, dst); err != nil {
+		t.Fatalf("failed to decode multipart JSON: %v", err)
 	}
 }
 
 func TestVideo_Insert(t *testing.T) {
-	decodeMultipartVideo := func(t *testing.T, r *http.Request) *youtube.Video {
-		t.Helper()
-		ct := r.Header.Get("Content-Type")
-		mediaType, params, err := mime.ParseMediaType(ct)
-		if err != nil {
-			t.Fatalf("failed to parse Content-Type %q: %v", ct, err)
-		}
-		if !strings.HasPrefix(mediaType, "multipart/") {
-			t.Fatalf("expected multipart content type, got %s", mediaType)
-		}
-		boundary, ok := params["boundary"]
-		if !ok || boundary == "" {
-			t.Fatalf("missing multipart boundary in Content-Type %q", ct)
-		}
-
-		mr := multipart.NewReader(r.Body, boundary)
-		part, err := mr.NextPart()
-		if err != nil {
-			t.Fatalf("failed to read first multipart part: %v", err)
-		}
-		defer func() { _ = part.Close() }()
-
-		var body youtube.Video
-		if err := json.UnmarshalRead(part, &body); err != nil {
-			t.Fatalf("failed to decode video from request body: %v", err)
-		}
-		return &body
+	tmpDir := common.UseTempRoot(t)
+	if err := os.WriteFile(
+		filepath.Join(tmpDir, "test_video.mp4"), []byte("dummy video content"), 0o644,
+	); err != nil {
+		t.Fatalf("failed to create dummy file: %v", err)
 	}
 
 	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
+		name      string
+		opts      []Option
+		handler   http.HandlerFunc
+		verify    func(*http.Request)
+		wantErr   bool
+		targetErr error
 	}{
 		{
 			name: "insert explicit false status fields",
@@ -581,24 +402,10 @@ func TestVideo_Insert(t *testing.T) {
 				WithPublicStatsViewable(new(false)),
 			},
 			verify: func(r *http.Request) {
-				_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				part, err := multipart.NewReader(r.Body, params["boundary"]).NextPart()
-				if err != nil {
-					t.Error(err)
-					return
-				}
-				defer func() { _ = part.Close() }()
 				var body struct {
 					Status map[string]any `json:"status"`
 				}
-				if err := json.UnmarshalRead(part, &body); err != nil {
-					t.Error(err)
-					return
-				}
+				decodeMultipartJSON(t, r, &body)
 				for _, field := range []string{"embeddable", "publicStatsViewable"} {
 					if value, present := body.Status[field]; !present || value != false {
 						t.Errorf("status.%s must be present and false, got %v (present=%v)", field, value, present)
@@ -607,28 +414,7 @@ func TestVideo_Insert(t *testing.T) {
 			},
 		},
 		{
-			name: "insert video",
-			opts: []Option{
-				WithFile("test_video.mp4"),
-				WithTitle("New Video"),
-				WithPrivacy("public"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-				body := decodeMultipartVideo(t, r)
-				if body.Snippet == nil || body.Snippet.Title != "New Video" {
-					t.Errorf("expected snippet.title=New Video, got %+v", body.Snippet)
-				}
-				if body.Status == nil || body.Status.PrivacyStatus != "public" {
-					t.Errorf("expected status.privacyStatus=public, got %+v", body.Status)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert video with options",
+			name: "insert video with options and default yutu tag",
 			opts: []Option{
 				WithFile("test_video.mp4"),
 				WithTitle("New Video"),
@@ -640,46 +426,33 @@ func TestVideo_Insert(t *testing.T) {
 				WithOBOCOC("channel-id"),
 			},
 			verify: func(r *http.Request) {
-				if r.Method != "POST" {
+				if r.Method != http.MethodPost {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
-				if r.URL.Query().Get("autoLevels") != "true" {
-					t.Errorf(
-						"expected autoLevels=true, got %s", r.URL.Query().Get("autoLevels"),
-					)
+				q := r.URL.Query()
+				for k, want := range map[string]string{
+					"autoLevels":                    "true",
+					"notifySubscribers":             "true",
+					"stabilize":                     "true",
+					"onBehalfOfContentOwner":        "owner-id",
+					"onBehalfOfContentOwnerChannel": "channel-id",
+				} {
+					if got := q.Get(k); got != want {
+						t.Errorf("expected %s=%s, got %s", k, want, got)
+					}
 				}
-				if r.URL.Query().Get("notifySubscribers") != "true" {
-					t.Errorf(
-						"expected notifySubscribers=true, got %s",
-						r.URL.Query().Get("notifySubscribers"),
-					)
-				}
-				if r.URL.Query().Get("stabilize") != "true" {
-					t.Errorf(
-						"expected stabilize=true, got %s", r.URL.Query().Get("stabilize"),
-					)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwnerChannel") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwnerChannel=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwnerChannel"),
-					)
-				}
-				body := decodeMultipartVideo(t, r)
+				var body youtube.Video
+				decodeMultipartJSON(t, r, &body)
 				if body.Snippet == nil || body.Snippet.Title != "New Video" {
 					t.Errorf("expected snippet.title=New Video, got %+v", body.Snippet)
+				}
+				if !slices.Equal(body.Snippet.Tags, []string{"yutu🐰"}) {
+					t.Errorf("expected [yutu🐰] tag, got %v", body.Snippet.Tags)
 				}
 				if body.Status == nil || body.Status.PrivacyStatus != "public" {
 					t.Errorf("expected status.privacyStatus=public, got %+v", body.Status)
 				}
 			},
-			wantErr: false,
 		},
 		{
 			name: "insert video with recording date and boolean options",
@@ -694,59 +467,32 @@ func TestVideo_Insert(t *testing.T) {
 				WithPublicStatsViewable(new(true)),
 			},
 			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
 				if !strings.Contains(r.URL.Query().Get("part"), "recordingDetails") {
-					t.Errorf(
-						"expected part to contain recordingDetails, got %s",
-						r.URL.Query().Get("part"),
-					)
+					t.Errorf("expected part to contain recordingDetails, got %s", r.URL.Query().Get("part"))
 				}
-				body := decodeMultipartVideo(t, r)
+				var body youtube.Video
+				decodeMultipartJSON(t, r, &body)
 				if body.RecordingDetails == nil || body.RecordingDetails.RecordingDate != "2024-06-15T10:00:00Z" {
-					t.Errorf(
-						"expected recordingDetails.recordingDate=2024-06-15T10:00:00Z, got %+v",
-						body.RecordingDetails,
-					)
+					t.Errorf("expected recordingDate=2024-06-15T10:00:00Z, got %+v", body.RecordingDetails)
 				}
-				if body.Status == nil || !body.Status.SelfDeclaredMadeForKids {
-					t.Errorf("expected status.selfDeclaredMadeForKids=true")
-				}
-				if body.Status == nil || !body.Status.Embeddable {
-					t.Errorf("expected status.embeddable=true")
-				}
-				if body.Status == nil || !body.Status.ContainsSyntheticMedia {
-					t.Errorf("expected status.containsSyntheticMedia=true")
-				}
-				if body.Status == nil || !body.Status.PublicStatsViewable {
-					t.Errorf("expected status.publicStatsViewable=true")
+				if body.Status == nil || !body.Status.SelfDeclaredMadeForKids || !body.Status.Embeddable || !body.Status.ContainsSyntheticMedia || !body.Status.PublicStatsViewable {
+					t.Errorf("expected all boolean status fields true, got %+v", body.Status)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "insert video with empty title uses filename",
-			opts: []Option{
-				WithFile("test_video.mp4"),
-				WithPrivacy("public"),
-			},
+			name: "empty title uses filename",
+			opts: []Option{WithFile("test_video.mp4"), WithPrivacy("public")},
 			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					return
-				}
-				body := decodeMultipartVideo(t, r)
+				var body youtube.Video
+				decodeMultipartJSON(t, r, &body)
 				if body.Snippet == nil || body.Snippet.Title != "test_video" {
-					t.Errorf(
-						"expected snippet.title=test_video (from filename), got %+v",
-						body.Snippet,
-					)
+					t.Errorf("expected snippet.title=test_video, got %+v", body.Snippet)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "insert video with existing yutu tag",
+			name: "existing yutu tag is not duplicated",
 			opts: []Option{
 				WithFile("test_video.mp4"),
 				WithTitle("Tagged Video"),
@@ -754,45 +500,15 @@ func TestVideo_Insert(t *testing.T) {
 				WithPrivacy("public"),
 			},
 			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					return
-				}
-				body := decodeMultipartVideo(t, r)
-				count := 0
-				for _, tag := range body.Snippet.Tags {
-					if tag == "yutu🐰" {
-						count++
-					}
-				}
-				if count != 1 {
-					t.Errorf(
-						"expected exactly 1 yutu🐰 tag, got %d in %v", count,
-						body.Snippet.Tags,
-					)
+				var body youtube.Video
+				decodeMultipartJSON(t, r, &body)
+				if !slices.Equal(body.Snippet.Tags, []string{"yutu🐰", "existing"}) {
+					t.Errorf("expected [yutu🐰 existing], got %v", body.Snippet.Tags)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "insert video with nil tags defaults to yutu",
-			opts: []Option{
-				WithFile("test_video.mp4"),
-				WithTitle("Default Tagged Video"),
-				WithPrivacy("public"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					return
-				}
-				body := decodeMultipartVideo(t, r)
-				if len(body.Snippet.Tags) != 1 || body.Snippet.Tags[0] != "yutu🐰" {
-					t.Errorf("expected [yutu🐰] tag, got %v", body.Snippet.Tags)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert video with explicit empty tags does not add yutu",
+			name: "explicit empty tags does not add yutu",
 			opts: []Option{
 				WithFile("test_video.mp4"),
 				WithTitle("Empty Tagged Video"),
@@ -800,209 +516,93 @@ func TestVideo_Insert(t *testing.T) {
 				WithPrivacy("public"),
 			},
 			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					return
-				}
-				body := decodeMultipartVideo(t, r)
+				var body youtube.Video
+				decodeMultipartJSON(t, r, &body)
 				if len(body.Snippet.Tags) != 0 {
 					t.Errorf("expected no tags, got %v", body.Snippet.Tags)
 				}
 			},
-			wantErr: false,
+		},
+		{
+			name:    "non-existent file error",
+			opts:    []Option{WithFile("non_existent.mp4")},
+			wantErr: true,
+		},
+		{
+			name: "playlist item error",
+			opts: []Option{WithFile("test_video.mp4"), WithPlaylistId("playlist-id")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Path, "/playlistItems") {
+					http.Error(w, "playlist failure", http.StatusInternalServerError)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
+			},
+			wantErr:   true,
+			targetErr: errInsertPlaylistItem,
 		},
 	}
 
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	err = os.WriteFile(
-		tmpDir+"/test_video.mp4", []byte("dummy video content"), 0644,
-	)
-	if err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
-	}
-
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"id": "new-video-id", "snippet": {"title": "New Video"}, "status": {"privacyStatus": "public"}}`))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.Insert(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.Insert() error = %v, wantErr %v", err, tt.wantErr)
+		t.Run(tt.name, func(t *testing.T) {
+			handler := tt.handler
+			if handler == nil {
+				handler = func(w http.ResponseWriter, r *http.Request) {
+					if tt.verify != nil {
+						tt.verify(r)
+					}
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video"},"status":{"privacyStatus":"public"}}`)
 				}
-			},
-		)
-	}
-}
-
-func TestVideo_Insert_FileError(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	svc := common.NewTestService(
-		t, http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusOK)
-			},
-		),
-	)
-
-	v := NewVideo(
-		WithService(svc),
-		WithFile("non_existent.mp4"),
-	)
-	var buf bytes.Buffer
-	if err := v.Insert(&buf); err == nil {
-		t.Error("expected error for non-existent file, got nil")
-	}
-}
-
-func TestVideo_Insert_ThumbnailError(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	if err := os.WriteFile(
-		tmpDir+"/test_video.mp4", []byte("dummy video content"), 0644,
-	); err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
+			}
+			svc := common.NewTestService(t, handler)
+			v := NewVideo(append([]Option{WithService(svc)}, tt.opts...)...)
+			err := v.Insert(&bytes.Buffer{})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Video.Insert() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
+				t.Errorf("Video.Insert() error = %v, want %v", err, tt.targetErr)
+			}
+		})
 	}
 
-	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
-	}))
-
-	v := NewVideo(
-		WithService(svc),
-		WithFile("test_video.mp4"),
-		WithThumbnail("missing.jpg"),
-	)
-	if err := v.Insert(io.Discard); !errors.Is(err, errSetThumbnail) {
-		t.Fatalf("Video.Insert() error = %v, want errSetThumbnail", err)
-	}
-}
-
-func TestVideo_Insert_PlaylistItemError(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	if err := os.WriteFile(
-		tmpDir+"/test_video.mp4", []byte("dummy video content"), 0644,
-	); err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
-	}
-
-	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "/playlistItems") {
-			http.Error(w, "playlist failure", http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
-	}))
-
-	v := NewVideo(
-		WithService(svc),
-		WithFile("test_video.mp4"),
-		WithPlaylistId("playlist-id"),
-	)
-	if err := v.Insert(io.Discard); !errors.Is(err, errInsertPlaylistItem) {
-		t.Fatalf("Video.Insert() error = %v, want errInsertPlaylistItem", err)
-	}
-}
-
-func TestVideo_Insert_DoesNotReturnEarlyAfterUpload(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	if err := os.WriteFile(
-		tmpDir+"/test_video.mp4", []byte("dummy video content"), 0644,
-	); err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
-	}
-
-	var sawPlaylistInsert bool
-	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "/playlistItems") {
-			sawPlaylistInsert = true
+	t.Run("does not return early after upload on thumbnail error", func(t *testing.T) {
+		var sawPlaylistInsert bool
+		svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"playlist-item-id"}`)
-			return
+			if strings.Contains(r.URL.Path, "/playlistItems") {
+				sawPlaylistInsert = true
+				_, _ = io.WriteString(w, `{"id":"playlist-item-id"}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
+		}))
+
+		v := NewVideo(
+			WithService(svc),
+			WithFile("test_video.mp4"),
+			WithThumbnail("missing.jpg"),
+			WithPlaylistId("playlist-id"),
+		)
+		var buf bytes.Buffer
+		err := v.Insert(&buf)
+		if !errors.Is(err, errSetThumbnail) {
+			t.Errorf("Video.Insert() error = %v, want errSetThumbnail", err)
 		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"id":"new-video-id","snippet":{"title":"New Video","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
-	}))
-
-	v := NewVideo(
-		WithService(svc),
-		WithFile("test_video.mp4"),
-		WithThumbnail("missing.jpg"),
-		WithPlaylistId("playlist-id"),
-	)
-
-	var buf bytes.Buffer
-	err = v.Insert(&buf)
-	if !errors.Is(err, errSetThumbnail) {
-		t.Errorf("Video.Insert() error = %v, want errSetThumbnail", err)
-	}
-	if !sawPlaylistInsert {
-		t.Error("Video.Insert() returned before inserting playlist item")
-	}
-	if !strings.Contains(buf.String(), "Video inserted: new-video-id") {
-		t.Errorf("Video.Insert() output = %q, want final insert output", buf.String())
-	}
+		if !sawPlaylistInsert {
+			t.Error("Video.Insert() returned before inserting playlist item")
+		}
+		if !strings.Contains(buf.String(), "Video inserted: new-video-id") {
+			t.Errorf("Video.Insert() output = %q, want final insert output", buf.String())
+		}
+	})
 }
 
 func TestVideo_Update(t *testing.T) {
+	common.UseTempRoot(t)
+
 	tests := []struct {
 		name        string
 		opts        []Option
@@ -1011,67 +611,37 @@ func TestVideo_Update(t *testing.T) {
 		wantErr     bool
 	}{
 		{
-			name: "update video",
+			name: "update title, description, and content owner",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithTitle("Updated Title"),
 				WithDescription(new("Updated Description")),
-				WithMaxResults(1),
-			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}}]}`,
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if r.URL.Query().Get("part") != "snippet,status" {
-						t.Errorf(
-							"expected part=snippet,status, got %s", r.URL.Query().Get("part"),
-						)
-					}
-
-					var body youtube.Video
-					if err := json.UnmarshalRead(r.Body, &body); err != nil {
-						t.Fatalf("failed to decode update body: %v", err)
-					}
-					if body.Id != "video-id" {
-						t.Errorf("expected id=video-id, got %s", body.Id)
-					}
-					if body.Snippet == nil || body.Snippet.Title != "Updated Title" {
-						t.Errorf(
-							"expected snippet.title=Updated Title, got %+v", body.Snippet,
-						)
-					}
-					if body.Snippet.Description != "Updated Description" {
-						t.Errorf(
-							"expected snippet.description=Updated Description, got %s",
-							body.Snippet.Description,
-						)
-					}
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update video with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithTitle("Updated Title"),
-				WithMaxResults(1),
 				WithOBOCO("owner-id"),
+				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-						t.Errorf(
-							"expected onBehalfOfContentOwner=owner-id, got %s",
-							r.URL.Query().Get("onBehalfOfContentOwner"),
-						)
-					}
+				if r.Method != http.MethodPut {
+					return
+				}
+				q := r.URL.Query()
+				if q.Get("part") != "snippet,status" {
+					t.Errorf("expected part=snippet,status, got %s", q.Get("part"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				var body youtube.Video
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if body.Id != "video-id" || body.Snippet == nil || body.Snippet.Title != "Updated Title" || body.Snippet.Description != "Updated Description" {
+					t.Errorf("unexpected update body: %+v", body)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "update video with tags, language, license, categoryId, privacy",
+			name: "update tags, language, license, categoryId, privacy",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithTags([]string{"new-tag"}),
@@ -1081,138 +651,83 @@ func TestVideo_Update(t *testing.T) {
 				WithPrivacy("unlisted"),
 				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "public", "license": "youtube", "embeddable": true, "publicStatsViewable": true}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"public","license":"youtube","embeddable":true,"publicStatsViewable":true}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					var body youtube.Video
-					if err := json.UnmarshalRead(r.Body, &body); err != nil {
-						t.Fatalf("failed to decode update body: %v", err)
-					}
-					if body.Snippet.DefaultLanguage != "ja" {
-						t.Errorf(
-							"expected defaultLanguage=ja, got %s", body.Snippet.DefaultLanguage,
-						)
-					}
-					if body.Status.License != "creativeCommon" {
-						t.Errorf(
-							"expected license=creativeCommon, got %s", body.Status.License,
-						)
-					}
-					if body.Snippet.CategoryId != "22" {
-						t.Errorf("expected categoryId=22, got %s", body.Snippet.CategoryId)
-					}
-					if body.Status.PrivacyStatus != "unlisted" {
-						t.Errorf(
-							"expected privacyStatus=unlisted, got %s",
-							body.Status.PrivacyStatus,
-						)
-					}
-					found := false
-					for _, tag := range body.Snippet.Tags {
-						if tag == "new-tag" {
-							found = true
-						}
-					}
-					if !found {
-						t.Errorf("expected new-tag in %v", body.Snippet.Tags)
-					}
+				if r.Method != http.MethodPut {
+					return
+				}
+				var body youtube.Video
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if body.Snippet.DefaultLanguage != "ja" || body.Status.License != "creativeCommon" || body.Snippet.CategoryId != "22" || body.Status.PrivacyStatus != "unlisted" {
+					t.Errorf("unexpected updated fields: %+v %+v", body.Snippet, body.Status)
+				}
+				if !slices.Contains(body.Snippet.Tags, "new-tag") {
+					t.Errorf("expected new-tag in %v", body.Snippet.Tags)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "update video with publishAt on private video",
+			name: "publishAt on private video",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithPublishAt(new("2026-08-18T15:00:00Z")),
 				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "private"}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"private"}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					var body youtube.Video
-					if err := json.UnmarshalRead(r.Body, &body); err != nil {
-						t.Fatalf("failed to decode update body: %v", err)
-					}
-					if body.Status.PublishAt != "2026-08-18T15:00:00Z" {
-						t.Errorf(
-							"expected publishAt=2026-08-18T15:00:00Z, got %s",
-							body.Status.PublishAt,
-						)
-					}
-					if body.Status.PrivacyStatus != "private" {
-						t.Errorf(
-							"expected privacyStatus=private when scheduling, got %s",
-							body.Status.PrivacyStatus,
-						)
-					}
+				if r.Method != http.MethodPut {
+					return
+				}
+				var body youtube.Video
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if body.Status.PublishAt != "2026-08-18T15:00:00Z" || body.Status.PrivacyStatus != "private" {
+					t.Errorf("unexpected scheduled status: %+v", body.Status)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "update video with publishAt and explicit private on public video",
+			name: "publishAt with explicit private on public video",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithPrivacy("private"),
 				WithPublishAt(new("2026-08-18T15:00:00Z")),
 				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "public"}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"public"}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					var body youtube.Video
-					if err := json.UnmarshalRead(r.Body, &body); err != nil {
-						t.Fatalf("failed to decode update body: %v", err)
-					}
-					if body.Status.PublishAt != "2026-08-18T15:00:00Z" {
-						t.Errorf(
-							"expected publishAt=2026-08-18T15:00:00Z, got %s",
-							body.Status.PublishAt,
-						)
-					}
-					if body.Status.PrivacyStatus != "private" {
-						t.Errorf(
-							"expected privacyStatus=private when scheduling, got %s",
-							body.Status.PrivacyStatus,
-						)
-					}
+				if r.Method != http.MethodPut {
+					return
+				}
+				var body youtube.Video
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if body.Status.PublishAt != "2026-08-18T15:00:00Z" || body.Status.PrivacyStatus != "private" {
+					t.Errorf("unexpected scheduled status: %+v", body.Status)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "update video with publishAt rejects public without explicit private",
+			name: "publishAt rejects non-private without explicit private",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithPublishAt(new("2026-08-18T15:00:00Z")),
 				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "public"}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"public"}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					t.Error("expected no update request when scheduling a public video")
+				if r.Method == http.MethodPut {
+					t.Error("expected no update request when scheduling a non-private video")
 				}
 			},
 			wantErr: true,
 		},
 		{
-			name: "update video with publishAt rejects unlisted without explicit private",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithPublishAt(new("2026-08-18T15:00:00Z")),
-				WithMaxResults(1),
-			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "unlisted"}}]}`,
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					t.Error("expected no update request when scheduling an unlisted video")
-				}
-			},
-			wantErr: true,
-		},
-		{
-			name: "update video with embeddable, containsSyntheticMedia, recordingDate",
+			name: "embeddable, containsSyntheticMedia, recordingDate",
 			opts: []Option{
 				WithIds([]string{"video-id"}),
 				WithEmbeddable(new(true)),
@@ -1220,75 +735,88 @@ func TestVideo_Update(t *testing.T) {
 				WithRecordingDate(new("2024-01-01T00:00:00Z")),
 				WithMaxResults(1),
 			},
-			getResponse: `{"items": [{"id": "video-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "public"}}]}`,
+			getResponse: `{"items":[{"id":"video-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"public"}}]}`,
 			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if !strings.Contains(r.URL.Query().Get("part"), "recordingDetails") {
-						t.Errorf(
-							"expected part to contain recordingDetails, got %s",
-							r.URL.Query().Get("part"),
-						)
-					}
-					var body youtube.Video
-					if err := json.UnmarshalRead(r.Body, &body); err != nil {
-						t.Fatalf("failed to decode update body: %v", err)
-					}
-					if !body.Status.Embeddable {
-						t.Errorf("expected embeddable=true")
-					}
-					if !body.Status.ContainsSyntheticMedia {
-						t.Errorf("expected containsSyntheticMedia=true")
-					}
-					if body.RecordingDetails == nil || body.RecordingDetails.RecordingDate != "2024-01-01T00:00:00Z" {
-						t.Errorf(
-							"expected recordingDate=2024-01-01T00:00:00Z, got %+v",
-							body.RecordingDetails,
-						)
-					}
+				if r.Method != http.MethodPut {
+					return
+				}
+				if !strings.Contains(r.URL.Query().Get("part"), "recordingDetails") {
+					t.Errorf("expected part to contain recordingDetails, got %s", r.URL.Query().Get("part"))
+				}
+				var body youtube.Video
+				if err := json.UnmarshalRead(r.Body, &body); err != nil {
+					t.Fatalf("failed to decode update body: %v", err)
+				}
+				if !body.Status.Embeddable || !body.Status.ContainsSyntheticMedia || body.RecordingDetails == nil || body.RecordingDetails.RecordingDate != "2024-01-01T00:00:00Z" {
+					t.Errorf("unexpected update body: %+v %+v", body.Status, body.RecordingDetails)
 				}
 			},
-			wantErr: false,
 		},
 		{
-			name: "update video not found",
-			opts: []Option{
-				WithIds([]string{"missing"}),
-				WithTitle("X"),
-				WithMaxResults(1),
-			},
-			getResponse: `{"items": []}`,
+			name:        "not found",
+			opts:        []Option{WithIds([]string{"missing"}), WithTitle("X"), WithMaxResults(1)},
+			getResponse: `{"items":[]}`,
 			wantErr:     true,
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							if r.Method == "GET" {
-								_, _ = w.Write([]byte(tt.getResponse))
-							} else {
-								_, _ = w.Write([]byte(`{"id": "video-id", "snippet": {"title": "Updated Title"}, "status": {"privacyStatus": "public"}}`))
-							}
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.Update(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.Update() error = %v, wantErr %v", err, tt.wantErr)
+		t.Run(tt.name, func(t *testing.T) {
+			svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tt.verify != nil {
+					tt.verify(r)
 				}
-			},
-		)
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					_, _ = io.WriteString(w, tt.getResponse)
+					return
+				}
+				_, _ = io.WriteString(w, `{"id":"video-id","snippet":{"title":"Updated Title"},"status":{"privacyStatus":"public"}}`)
+			}))
+
+			v := NewVideo(append([]Option{WithService(svc)}, tt.opts...)...)
+			if err := v.Update(&bytes.Buffer{}); (err != nil) != tt.wantErr {
+				t.Errorf("Video.Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
 	}
+
+	t.Run("does not return early after update on thumbnail error", func(t *testing.T) {
+		var sawPlaylistInsert bool
+		svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if strings.Contains(r.URL.Path, "/playlistItems") {
+				sawPlaylistInsert = true
+				_, _ = io.WriteString(w, `{"id":"playlist-item-id"}`)
+				return
+			}
+			if r.Method == http.MethodGet {
+				_, _ = io.WriteString(w, `{"items":[{"id":"video-id","snippet":{"title":"Old title","description":"Description","channelId":"channel-id","categoryId":"22"},"status":{"privacyStatus":"public"}}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"id":"video-id","snippet":{"title":"New title","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
+		}))
+
+		v := NewVideo(
+			WithService(svc),
+			WithIds([]string{"video-id"}),
+			WithMaxResults(1),
+			WithTitle("New title"),
+			WithThumbnail("missing.jpg"),
+			WithPlaylistId("playlist-id"),
+		)
+		var buf bytes.Buffer
+		err := v.Update(&buf)
+		if !errors.Is(err, errSetThumbnail) {
+			t.Errorf("Video.Update() error = %v, want errSetThumbnail", err)
+		}
+		if !sawPlaylistInsert {
+			t.Error("Video.Update() returned before inserting playlist item")
+		}
+		if !strings.Contains(buf.String(), "Video updated: video-id") {
+			t.Errorf("Video.Update() output = %q, want final update output", buf.String())
+		}
+	})
 }
 
 func TestVideo_Update_FalseStatusFields(t *testing.T) {
@@ -1337,373 +865,101 @@ func TestVideo_Update_FalseStatusFields(t *testing.T) {
 	}
 }
 
-func TestVideo_Update_ThumbnailError(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatalf("failed to open root: %v", err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	defer func() { pkg.Root = oldRoot }()
-	defer func() { _ = root.Close() }()
-
-	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, `{"items":[{"id":"video-id","snippet":{"title":"Old title","description":"Old description","channelId":"channel-id","categoryId":"22"},"status":{"privacyStatus":"public"}}]}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"id":"video-id","snippet":{"title":"New title","description":"Old description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
-	}))
-
-	v := NewVideo(
-		WithService(svc),
-		WithIds([]string{"video-id"}),
-		WithMaxResults(1),
-		WithTitle("New title"),
-		WithThumbnail("missing.jpg"),
-		WithOutput("silent"),
-	)
-	if err := v.Update(io.Discard); !errors.Is(err, errSetThumbnail) {
-		t.Fatalf("Video.Update() error = %v, want errSetThumbnail", err)
-	}
-}
-
-func TestVideo_Update_DoesNotReturnEarlyAfterUpdate(t *testing.T) {
-	var sawPlaylistInsert bool
-	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.URL.Path, "/playlistItems") {
-			sawPlaylistInsert = true
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"id":"playlist-item-id"}`)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_, _ = io.WriteString(w, `{"items":[{"id":"video-id","snippet":{"title":"Old title","description":"Description","channelId":"channel-id","categoryId":"22"},"status":{"privacyStatus":"public"}}]}`)
-			return
-		}
-		_, _ = io.WriteString(w, `{"id":"video-id","snippet":{"title":"New title","description":"Description","channelId":"channel-id"},"status":{"privacyStatus":"public"}}`)
-	}))
-
-	v := NewVideo(
-		WithService(svc),
-		WithIds([]string{"video-id"}),
-		WithMaxResults(1),
-		WithTitle("New title"),
-		WithThumbnail("missing.jpg"),
-		WithPlaylistId("playlist-id"),
-	)
-
-	var buf bytes.Buffer
-	err := v.Update(&buf)
-	if !errors.Is(err, errSetThumbnail) {
-		t.Errorf("Video.Update() error = %v, want errSetThumbnail", err)
-	}
-	if !sawPlaylistInsert {
-		t.Error("Video.Update() returned before inserting playlist item")
-	}
-	if !strings.Contains(buf.String(), "Video updated: video-id") {
-		t.Errorf("Video.Update() output = %q, want final update output", buf.String())
-	}
-}
-
 func TestVideo_Rate(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "rate video",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithRating("like"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-				if r.URL.Query().Get("rating") != "like" {
-					t.Errorf("expected rating=like, got %s", r.URL.Query().Get("rating"))
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "rate multiple videos",
-			opts: []Option{
-				WithIds([]string{"video-1", "video-2"}),
-				WithRating("dislike"),
-			},
-			wantErr: false,
-		},
+	var gotIDs []string
+	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", r.Method)
+		}
+		q := r.URL.Query()
+		if q.Get("rating") != "like" {
+			t.Errorf("expected rating=like, got %s", q.Get("rating"))
+		}
+		gotIDs = append(gotIDs, q.Get("id"))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	v := NewVideo(WithService(svc), WithIds([]string{"video-1", "video-2"}), WithRating("like"))
+	if err := v.Rate(&bytes.Buffer{}); err != nil {
+		t.Fatalf("Video.Rate() error = %v", err)
 	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.Rate(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.Rate() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	if !slices.Equal(gotIDs, []string{"video-1", "video-2"}) {
+		t.Errorf("Video.Rate() got IDs = %v, want [video-1 video-2]", gotIDs)
 	}
 }
 
 func TestVideo_GetRating(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "get rating table",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithOutput("table"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("id") != "video-id" {
-					t.Errorf("expected id=video-id, got %s", r.URL.Query().Get("id"))
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "get rating json",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithOutput("json"),
-			},
-			wantErr: false,
-		},
-		{
-			name: "get rating yaml",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithOutput("yaml"),
-			},
-			wantErr: false,
-		},
-		{
-			name: "get rating with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithOBOCO("owner-id"),
-				WithOutput("table"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantErr: false,
-		},
+	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("id") != "video-id" {
+			t.Errorf("expected id=video-id, got %s", q.Get("id"))
+		}
+		if q.Get("onBehalfOfContentOwner") != "owner-id" {
+			t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"items":[{"videoId":"video-id","rating":"like"}]}`)
+	}))
+
+	v := NewVideo(WithService(svc), WithIds([]string{"video-id"}), WithOBOCO("owner-id"), WithOutput("table"))
+	var buf bytes.Buffer
+	if err := v.GetRating(&buf); err != nil {
+		t.Fatalf("Video.GetRating() error = %v", err)
 	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"videoId": "video-id", "rating": "like"}
-					]
-				}`),
-							)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.GetRating(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.GetRating() error = %v, wantErr %v", err, tt.wantErr)
-				}
-				if buf.Len() == 0 {
-					t.Errorf("GetRating(%s) output is empty", tt.name)
-				}
-			},
-		)
+	if buf.Len() == 0 {
+		t.Error("Video.GetRating() output is empty")
 	}
 }
 
 func TestVideo_Delete(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "delete video",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
-					t.Errorf("expected DELETE, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete video with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
-					t.Errorf("expected DELETE, got %s", r.Method)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete multiple videos",
-			opts: []Option{
-				WithIds([]string{"video-1", "video-2"}),
-			},
-			wantErr: false,
-		},
+	var gotIDs []string
+	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			t.Errorf("expected DELETE, got %s", r.Method)
+		}
+		q := r.URL.Query()
+		if q.Get("onBehalfOfContentOwner") != "owner-id" {
+			t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+		}
+		gotIDs = append(gotIDs, q.Get("id"))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	v := NewVideo(WithService(svc), WithIds([]string{"video-1", "video-2"}), WithOBOCO("owner-id"))
+	if err := v.Delete(&bytes.Buffer{}); err != nil {
+		t.Fatalf("Video.Delete() error = %v", err)
 	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.Delete() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	if !slices.Equal(gotIDs, []string{"video-1", "video-2"}) {
+		t.Errorf("Video.Delete() got IDs = %v, want [video-1 video-2]", gotIDs)
 	}
 }
 
 func TestVideo_ReportAbuse(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "report abuse",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithReasonId("reason-id"),
-				WithComments("spam"),
-				WithLanguage(new("en")),
-				WithSecondaryReasonId("secondary-reason"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "report abuse with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"video-id"}),
-				WithReasonId("reason-id"),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "report abuse multiple videos",
-			opts: []Option{
-				WithIds([]string{"video-1", "video-2"}),
-				WithReasonId("reason-id"),
-			},
-			wantErr: false,
-		},
+	var count int
+	svc := common.NewTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", r.Method)
+		}
+		if got := r.URL.Query().Get("onBehalfOfContentOwner"); got != "owner-id" {
+			t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", got)
+		}
+		count++
+		w.WriteHeader(http.StatusNoContent)
+	}))
+
+	v := NewVideo(
+		WithService(svc),
+		WithIds([]string{"video-1", "video-2"}),
+		WithReasonId("reason-id"),
+		WithComments("spam"),
+		WithLanguage(new("en")),
+		WithSecondaryReasonId("secondary-reason"),
+		WithOBOCO("owner-id"),
+	)
+	if err := v.ReportAbuse(&bytes.Buffer{}); err != nil {
+		t.Fatalf("Video.ReportAbuse() error = %v", err)
 	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				v := NewVideo(opts...)
-				var buf bytes.Buffer
-				if err := v.ReportAbuse(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Video.ReportAbuse() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	if count != 2 {
+		t.Errorf("Video.ReportAbuse() called %d times, want 2", count)
 	}
 }

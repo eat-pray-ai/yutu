@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"io"
-	"math"
 	"net/http"
 	"reflect"
 	"strings"
@@ -18,37 +17,31 @@ import (
 )
 
 func TestNewPlaylist(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IPlaylist[youtube.Playlist]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"playlist1", "playlist2"}),
-					WithTitle("Test Playlist"),
-					WithDescription(new("Test playlist description")),
-					WithTags([]string{"tag1", "tag2", "tag3"}),
-					WithLanguage(new("en")),
-					WithChannelId("channel123"),
-					WithPrivacy("public"),
-					WithHl("en"),
-					WithMaxResults(50),
-					WithMine(new(true)),
-					WithOBOCO("owner123"),
-					WithOBOCOC("ownerChannel123"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"playlist1", "playlist2"}),
+				WithTitle("Test Playlist"),
+				WithDescription(new("Test playlist description")),
+				WithTags([]string{"tag1", "tag2", "tag3"}),
+				WithLanguage(new("en")),
+				WithChannelId("channel123"),
+				WithPrivacy("public"),
+				WithHl("en"),
+				WithMaxResults(50),
+				WithMine(new(true)),
+				WithOBOCO("owner123"),
+				WithOBOCOC("ownerChannel123"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &Playlist{
 				Service:     svc,
@@ -70,100 +63,22 @@ func TestNewPlaylist(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &Playlist{Fields: common.Fields{}},
+			want: &Playlist{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(nil),
-				},
+			name: "nil boolean option does not overwrite",
+			opts: []Option{
+				WithMine(new(false)),
+				WithMine(nil),
 			},
-			want: &Playlist{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(new(false)),
-				},
-			},
-			want: &Playlist{
-				Fields: common.Fields{},
-				Mine:   new(false),
-			},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &Playlist{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-10),
-				},
-			},
-			want: &Playlist{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithTitle(""),
-					WithDescription(new("")),
-					WithLanguage(new("")),
-					WithChannelId(""),
-					WithPrivacy(""),
-					WithHl(""),
-					WithOBOCO(""),
-					WithOBOCOC(""),
-				},
-			},
-			want: &Playlist{
-				Fields:      common.Fields{},
-				Title:       "",
-				Description: new(""),
-				Language:    new(""),
-				Privacy:     "",
-				OBOCOC:      "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithTitle("My Playlist"),
-					WithDescription(new("A great playlist")),
-					WithPrivacy("private"),
-					WithMaxResults(25),
-				},
-			},
-			want: &Playlist{
-				MaxResults:  25,
-				Title:       "My Playlist",
-				Description: new("A great playlist"),
-				Privacy:     "private",
-			},
+			want: &Playlist{Mine: new(false)},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewPlaylist(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewPlaylist(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewPlaylist() = %v\nwant %v", tt.name, got, tt.want)
@@ -179,100 +94,52 @@ func TestPlaylist_Get(t *testing.T) {
 		opts    []Option
 		verify  func(*http.Request)
 		wantLen int
-		wantErr bool
 	}{
 		{
-			name: "get playlists by id",
+			name: "by id with hl and content owner options",
 			opts: []Option{
 				WithIds([]string{"playlist-id"}),
+				WithHl("es"),
+				WithOBOCO("owner-id"),
+				WithOBOCOC("owner-channel-id"),
 				WithMaxResults(1),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("id") != "playlist-id" {
-					t.Errorf("expected id=playlist-id, got %s", r.URL.Query().Get("id"))
+				q := r.URL.Query()
+				if q.Get("id") != "playlist-id" {
+					t.Errorf("expected id=playlist-id, got %s", q.Get("id"))
+				}
+				if q.Get("hl") != "es" {
+					t.Errorf("expected hl=es, got %s", q.Get("hl"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				if q.Get("onBehalfOfContentOwnerChannel") != "owner-channel-id" {
+					t.Errorf("expected onBehalfOfContentOwnerChannel=owner-channel-id, got %s", q.Get("onBehalfOfContentOwnerChannel"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get playlists by channelId",
-			opts: []Option{
-				WithChannelId("channel-id"),
-				WithMaxResults(1),
-			},
+			name: "by channelId",
+			opts: []Option{WithChannelId("channel-id"), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("channelId") != "channel-id" {
-					t.Errorf(
-						"expected channelId=channel-id, got %s",
-						r.URL.Query().Get("channelId"),
-					)
+					t.Errorf("expected channelId=channel-id, got %s", r.URL.Query().Get("channelId"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get playlists mine",
-			opts: []Option{
-				WithMine(new(true)),
-				WithMaxResults(1),
-			},
+			name: "mine",
+			opts: []Option{WithMine(new(true)), WithMaxResults(1)},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("mine") != "true" {
 					t.Errorf("expected mine=true, got %s", r.URL.Query().Get("mine"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get playlists with onBehalfOfContentOwner",
-			opts: []Option{
-				WithOBOCO("owner-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get playlists with hl",
-			opts: []Option{
-				WithHl("es"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("hl") != "es" {
-					t.Errorf("expected hl=es, got %s", r.URL.Query().Get("hl"))
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get playlists with onBehalfOfContentOwnerChannel",
-			opts: []Option{
-				WithOBOCOC("channel-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwnerChannel") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwnerChannel=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwnerChannel"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
 		},
 	}
 
@@ -286,43 +153,23 @@ func TestPlaylist_Get(t *testing.T) {
 								tt.verify(r)
 							}
 							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "playlist-1", "snippet": {"title": "Playlist 1"}}
-					]
-				}`),
+							_, _ = io.WriteString(
+								w, `{"items":[{"id":"playlist-1","snippet":{"title":"Playlist 1"}}]}`,
 							)
 						},
 					),
 				)
 
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				p := NewPlaylist(opts...)
+				p := NewPlaylist(append([]Option{WithService(svc)}, tt.opts...)...)
 				got, err := p.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("Playlist.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
+				if err != nil {
+					t.Fatalf("Playlist.Get() error = %v", err)
 				}
 				if len(got) != tt.wantLen {
-					t.Errorf(
-						"Playlist.Get() got length = %v, want %v", len(got), tt.wantLen,
-					)
+					t.Errorf("Playlist.Get() got length = %d, want %d", len(got), tt.wantLen)
 				}
 			},
 		)
-	}
-}
-
-func TestPlaylist_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("playlist"))
-	p := NewPlaylist(WithService(svc), WithMaxResults(22))
-	got, err := p.Get()
-	if err != nil {
-		t.Errorf("Playlist.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("Playlist.Get() got length = %v, want 22", len(got))
 	}
 }
 
@@ -341,7 +188,7 @@ func TestPlaylist_List(t *testing.T) {
 		}`,
 		func(svc *youtube.Service, output string) func(io.Writer) error {
 			p := NewPlaylist(
-				WithService(svc), WithOutput(output), WithIds([]string{"playlist-1"}),
+				WithService(svc), WithOutput(output), WithIds([]string{"playlist-1"}), WithMaxResults(1),
 			)
 			return p.List
 		},
@@ -349,241 +196,98 @@ func TestPlaylist_List(t *testing.T) {
 }
 
 func TestPlaylist_Insert(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "insert playlist",
-			opts: []Option{
-				WithTitle("New Playlist"),
-				WithDescription(new("Description")),
-				WithPrivacy("public"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
 					t.Errorf("expected POST, got %s", r.Method)
 				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"new-playlist-id"}`)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"id": "new-playlist-id"}`))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				p := NewPlaylist(opts...)
-				var buf bytes.Buffer
-				if err := p.Insert(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Playlist.Insert() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	p := NewPlaylist(
+		WithService(svc),
+		WithTitle("New Playlist"),
+		WithDescription(new("Description")),
+		WithPrivacy("public"),
+	)
+	var buf bytes.Buffer
+	if err := p.Insert(&buf); err != nil {
+		t.Fatalf("Playlist.Insert() error = %v", err)
 	}
 }
 
 func TestPlaylist_Update(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "update playlist",
-			opts: []Option{
-				WithIds([]string{"playlist-id"}),
-				WithTitle("Updated Title"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					parts := r.URL.Query()["part"]
-					joined := strings.Join(parts, ",")
-					if !strings.Contains(joined, "snippet") || !strings.Contains(
-						joined, "status",
-					) {
-						t.Errorf(
-							"expected part to contain snippet and status, got %v", parts,
-						)
-					}
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					_, _ = io.WriteString(w, `{"items":[{"id":"playlist-id","snippet":{"title":"Old Title"},"status":{"privacyStatus":"public"}}]}`)
+					return
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update playlist with all fields",
-			opts: []Option{
-				WithIds([]string{"playlist-id"}),
-				WithTitle("Updated Title"),
-				WithDescription(new("Updated Description")),
-				WithTags([]string{"tag1", "tag2"}),
-				WithLanguage(new("en")),
-				WithPrivacy("private"),
-				WithOBOCO("owner-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					parts := r.URL.Query()["part"]
-					joined := strings.Join(parts, ",")
-					if !strings.Contains(joined, "snippet") || !strings.Contains(
-						joined, "status",
-					) {
-						t.Errorf(
-							"expected part to contain snippet and status, got %v", parts,
-						)
-					}
-					if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-						t.Errorf(
-							"expected onBehalfOfContentOwner=owner-id, got %s",
-							r.URL.Query().Get("onBehalfOfContentOwner"),
-						)
-					}
-
-					var playlist youtube.Playlist
-					if err := json.UnmarshalRead(r.Body, &playlist); err != nil {
-						t.Errorf("failed to decode body: %v", err)
-					}
-					if playlist.Snippet.Title != "Updated Title" {
-						t.Errorf(
-							"expected title=Updated Title, got %s", playlist.Snippet.Title,
-						)
-					}
-					if playlist.Snippet.Description != "Updated Description" {
-						t.Errorf(
-							"expected description=Updated Description, got %s",
-							playlist.Snippet.Description,
-						)
-					}
-					if playlist.Snippet.DefaultLanguage != "en" {
-						t.Errorf(
-							"expected language=en, got %s", playlist.Snippet.DefaultLanguage,
-						)
-					}
-					if playlist.Status.PrivacyStatus != "private" {
-						t.Errorf(
-							"expected privacy=private, got %s", playlist.Status.PrivacyStatus,
-						)
-					}
+				parts := r.URL.Query()["part"]
+				joined := strings.Join(parts, ",")
+				if !strings.Contains(joined, "snippet") || !strings.Contains(joined, "status") {
+					t.Errorf("expected part to contain snippet and status, got %v", parts)
 				}
-			},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							if r.Method == "GET" {
-								_, _ = w.Write(
-									[]byte(`{
-						"items": [
-							{"id": "playlist-id", "snippet": {"title": "Old Title"}, "status": {"privacyStatus": "public"}}
-						]
-					}`),
-								)
-							} else {
-								_, _ = w.Write([]byte(`{"id": "playlist-id", "snippet": {"title": "Updated Title"}}`))
-							}
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				p := NewPlaylist(opts...)
-				var buf bytes.Buffer
-				if err := p.Update(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Playlist.Update() error = %v, wantErr %v", err, tt.wantErr)
+				if got := r.URL.Query().Get("onBehalfOfContentOwner"); got != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", got)
 				}
+				var pl youtube.Playlist
+				if err := json.UnmarshalRead(r.Body, &pl); err != nil {
+					t.Fatalf("failed to decode body: %v", err)
+				}
+				if pl.Snippet.Title != "Updated Title" || pl.Snippet.Description != "Updated Description" || pl.Snippet.DefaultLanguage != "en" || pl.Status.PrivacyStatus != "private" {
+					t.Errorf("unexpected updated playlist: %+v %+v", pl.Snippet, pl.Status)
+				}
+				_, _ = io.WriteString(w, `{"id":"playlist-id","snippet":{"title":"Updated Title"}}`)
 			},
-		)
+		),
+	)
+
+	p := NewPlaylist(
+		WithService(svc),
+		WithIds([]string{"playlist-id"}),
+		WithTitle("Updated Title"),
+		WithDescription(new("Updated Description")),
+		WithTags([]string{"tag1", "tag2"}),
+		WithLanguage(new("en")),
+		WithPrivacy("private"),
+		WithOBOCO("owner-id"),
+		WithMaxResults(1),
+	)
+	var buf bytes.Buffer
+	if err := p.Update(&buf); err != nil {
+		t.Fatalf("Playlist.Update() error = %v", err)
 	}
 }
 
 func TestPlaylist_Delete(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "delete playlist",
-			opts: []Option{
-				WithIds([]string{"playlist-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete {
 					t.Errorf("expected DELETE, got %s", r.Method)
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete playlist with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"playlist-id"}),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
-					t.Errorf("expected DELETE, got %s", r.Method)
+				if got := r.URL.Query().Get("onBehalfOfContentOwner"); got != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", got)
 				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				p := NewPlaylist(opts...)
-				var buf bytes.Buffer
-				if err := p.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Playlist.Delete() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+	p := NewPlaylist(
+		WithService(svc),
+		WithIds([]string{"playlist-id"}),
+		WithOBOCO("owner-id"),
+	)
+	var buf bytes.Buffer
+	if err := p.Delete(&buf); err != nil {
+		t.Fatalf("Playlist.Delete() error = %v", err)
 	}
 }

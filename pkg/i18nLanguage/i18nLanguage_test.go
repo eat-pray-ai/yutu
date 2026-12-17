@@ -14,29 +14,23 @@ import (
 )
 
 func TestNewI18nLanguage(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want II18nLanguage[youtube.I18nLanguage]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithHl("en"),
-					WithParts([]string{"snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithHl("en"),
+				WithParts([]string{"snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &I18nLanguage{
-				Service: &youtube.Service{},
+				Service: svc,
 				Parts:   []string{"snippet"},
 				Output:  "json",
 				Hl:      "en",
@@ -44,28 +38,14 @@ func TestNewI18nLanguage(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &I18nLanguage{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string value",
-			args: args{
-				opts: []Option{
-					WithHl(""),
-				},
-			},
-			want: &I18nLanguage{
-				Hl: "",
-			},
+			want: &I18nLanguage{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewI18nLanguage(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewI18nLanguage(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewI18nLanguage() = %v\nwant %v", tt.name, got, tt.want)

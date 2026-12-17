@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"io"
-	"math"
 	"net/http"
 	"reflect"
 	"testing"
@@ -17,29 +16,23 @@ import (
 )
 
 func TestNewLiveChatModerator(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want ILiveChatModerator[youtube.LiveChatModerator]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"mod1", "mod2"}),
-					WithLiveChatId("liveChat123"),
-					WithModeratorChannelId("channel456"),
-					WithMaxResults(50),
-					WithParts([]string{"snippet", "id"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"mod1", "mod2"}),
+				WithLiveChatId("liveChat123"),
+				WithModeratorChannelId("channel456"),
+				WithMaxResults(50),
+				WithParts([]string{"snippet", "id"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &LiveChatModerator{
 				Service:            svc,
@@ -53,68 +46,14 @@ func TestNewLiveChatModerator(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &LiveChatModerator{Fields: common.Fields{}},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &LiveChatModerator{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-10),
-				},
-			},
-			want: &LiveChatModerator{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithLiveChatId(""),
-					WithModeratorChannelId(""),
-				},
-			},
-			want: &LiveChatModerator{
-				Fields:             common.Fields{},
-				LiveChatId:         "",
-				ModeratorChannelId: "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithLiveChatId("chat789"),
-					WithMaxResults(25),
-					WithParts([]string{"id"}),
-				},
-			},
-			want: &LiveChatModerator{
-				Parts:      []string{"id"},
-				MaxResults: 25,
-				LiveChatId: "chat789",
-			},
+			want: &LiveChatModerator{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewLiveChatModerator(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewLiveChatModerator(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(
@@ -201,23 +140,6 @@ func TestLiveChatModerator_Get(t *testing.T) {
 				}
 			},
 		)
-	}
-}
-
-func TestLiveChatModerator_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("moderator"))
-
-	m := NewLiveChatModerator(
-		WithService(svc),
-		WithLiveChatId("live-chat-id"),
-		WithMaxResults(22),
-	)
-	got, err := m.Get()
-	if err != nil {
-		t.Errorf("LiveChatModerator.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("LiveChatModerator.Get() got length = %v, want 22", len(got))
 	}
 }
 

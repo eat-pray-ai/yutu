@@ -14,26 +14,20 @@ import (
 )
 
 func TestNewI18nRegion(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want II18nRegion[youtube.I18nRegion]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithHl("en"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithHl("en"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &I18nRegion{
 				Service: svc,
@@ -44,28 +38,14 @@ func TestNewI18nRegion(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &I18nRegion{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string value",
-			args: args{
-				opts: []Option{
-					WithHl(""),
-				},
-			},
-			want: &I18nRegion{
-				Hl: "",
-			},
+			want: &I18nRegion{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewI18nRegion(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewI18nRegion(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewI18nRegion() = %v\nwant %v", tt.name, got, tt.want)

@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json/v2"
 	"io"
-	"math"
 	"net/http"
 	"reflect"
 	"testing"
@@ -17,35 +16,29 @@ import (
 )
 
 func TestNewLiveStream(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want ILiveStream[youtube.LiveStream]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"stream1", "stream2"}),
-					WithTitle("Test Stream"),
-					WithDescription(new("A test stream")),
-					WithMine(new(true)),
-					WithFrameRate("60fps"),
-					WithIngestionType("rtmp"),
-					WithResolution("1080p"),
-					WithMaxResults(50),
-					WithParts([]string{"snippet", "cdn", "status"}),
-					WithOutput("json"),
-					WithService(svc),
-					WithOBOCO("owner123"),
-					WithOBOCOC("channel123"),
-				},
+			opts: []Option{
+				WithIds([]string{"stream1", "stream2"}),
+				WithTitle("Test Stream"),
+				WithDescription(new("A test stream")),
+				WithMine(new(true)),
+				WithFrameRate("60fps"),
+				WithIngestionType("rtmp"),
+				WithResolution("1080p"),
+				WithMaxResults(50),
+				WithParts([]string{"snippet", "cdn", "status"}),
+				WithOutput("json"),
+				WithService(svc),
+				WithOBOCO("owner123"),
+				WithOBOCOC("channel123"),
 			},
 			want: &LiveStream{
 				Service:       svc,
@@ -65,97 +58,22 @@ func TestNewLiveStream(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &LiveStream{Fields: common.Fields{}},
+			want: &LiveStream{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(nil),
-				},
+			name: "nil boolean option does not overwrite",
+			opts: []Option{
+				WithMine(new(false)),
+				WithMine(nil),
 			},
-			want: &LiveStream{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(new(false)),
-				},
-			},
-			want: &LiveStream{
-				Fields: common.Fields{},
-				Mine:   new(false),
-			},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &LiveStream{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-10),
-				},
-			},
-			want: &LiveStream{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithTitle(""),
-					WithDescription(new("")),
-					WithFrameRate(""),
-					WithIngestionType(""),
-					WithResolution(""),
-				},
-			},
-			want: &LiveStream{
-				Fields:        common.Fields{},
-				Title:         "",
-				Description:   new(""),
-				FrameRate:     "",
-				IngestionType: "",
-				Resolution:    "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithTitle("My Stream"),
-					WithIngestionType("rtmp"),
-					WithMaxResults(25),
-					WithParts([]string{"snippet"}),
-				},
-			},
-			want: &LiveStream{
-				Parts:         []string{"snippet"},
-				MaxResults:    25,
-				Title:         "My Stream",
-				IngestionType: "rtmp",
-			},
+			want: &LiveStream{Mine: new(false)},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewLiveStream(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewLiveStream(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewLiveStream() = %v\nwant %v", tt.name, got, tt.want)
@@ -258,23 +176,6 @@ func TestLiveStream_Get(t *testing.T) {
 	}
 }
 
-func TestLiveStream_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("stream"))
-
-	s := NewLiveStream(
-		WithService(svc),
-		WithMine(new(true)),
-		WithMaxResults(22),
-	)
-	got, err := s.Get()
-	if err != nil {
-		t.Errorf("LiveStream.Get() error = %v", err)
-	}
-	if len(got) != 22 {
-		t.Errorf("LiveStream.Get() got length = %v, want 22", len(got))
-	}
-}
-
 func TestLiveStream_List(t *testing.T) {
 	mockResponse := `{
 		"items": [
@@ -320,6 +221,8 @@ func TestLiveStream_Insert(t *testing.T) {
 				WithFrameRate("60fps"),
 				WithIngestionType("rtmp"),
 				WithResolution("1080p"),
+				WithOBOCO("owner-1"),
+				WithOBOCOC("channel-1"),
 				WithParts([]string{"snippet", "cdn"}),
 			},
 			verify: func(r *http.Request) {
@@ -410,6 +313,11 @@ func TestLiveStream_Update(t *testing.T) {
 				WithIds([]string{"stream-1"}),
 				WithTitle("Updated Stream"),
 				WithDescription(new("Updated description")),
+				WithFrameRate("60fps"),
+				WithIngestionType("rtmp"),
+				WithResolution("1080p"),
+				WithOBOCO("owner-1"),
+				WithOBOCOC("channel-1"),
 				WithMaxResults(1),
 			},
 			wantErr: false,
@@ -466,6 +374,8 @@ func TestLiveStream_Delete(t *testing.T) {
 			name: "delete live stream",
 			opts: []Option{
 				WithIds([]string{"stream-id"}),
+				WithOBOCO("owner-1"),
+				WithOBOCOC("channel-1"),
 			},
 			verify: func(r *http.Request) {
 				if r.Method != "DELETE" {

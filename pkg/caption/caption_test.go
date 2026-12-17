@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg"
@@ -18,47 +19,34 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-func TestCaption_GetFields(t *testing.T) {
-	c := NewCaption().(*Caption)
-	if c.GetFields() == nil {
-		t.Error("Caption.GetFields() is nil")
-	}
-}
-
 func TestNewCaption(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want ICaption[youtube.Caption]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"caption1", "caption2"}),
-					WithFile("/path/to/file.srt"),
-					WithAudioTrackType("primary"),
-					WithIsAutoSynced(new(true)),
-					WithIsCC(new(true)),
-					WithIsDraft(new(true)),
-					WithIsEasyReader(new(true)),
-					WithIsLarge(new(true)),
-					WithLanguage("en"),
-					WithName("English Captions"),
-					WithTrackKind("standard"),
-					WithOBO("channel123"),
-					WithOBOCO("owner123"),
-					WithVideoId("video123"),
-					WithTfmt("srt"),
-					WithTlang("es"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"caption1", "caption2"}),
+				WithFile("/path/to/file.srt"),
+				WithAudioTrackType("primary"),
+				WithIsAutoSynced(new(true)),
+				WithIsCC(new(true)),
+				WithIsDraft(new(true)),
+				WithIsEasyReader(new(true)),
+				WithIsLarge(new(true)),
+				WithLanguage("en"),
+				WithName("English Captions"),
+				WithTrackKind("standard"),
+				WithOBO("channel123"),
+				WithOBOCO("owner123"),
+				WithVideoId("video123"),
+				WithTfmt("srt"),
+				WithTlang("es"),
+				WithService(svc),
 			},
 			want: &Caption{
 				Service:        svc,
@@ -82,37 +70,23 @@ func TestNewCaption(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &Caption{Fields: common.Fields{}},
+			want: &Caption{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithIsAutoSynced(nil),
-					WithIsCC(nil),
-					WithIsDraft(nil),
-					WithIsEasyReader(nil),
-					WithIsLarge(nil),
-				},
-			},
-			want: &Caption{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithIsAutoSynced(new(false)),
-					WithIsCC(new(false)),
-					WithIsDraft(new(false)),
-					WithIsEasyReader(new(false)),
-					WithIsLarge(new(false)),
-				},
+			name: "nil boolean options do not overwrite",
+			opts: []Option{
+				WithIsAutoSynced(new(false)),
+				WithIsCC(new(false)),
+				WithIsDraft(new(false)),
+				WithIsEasyReader(new(false)),
+				WithIsLarge(new(false)),
+				WithIsAutoSynced(nil),
+				WithIsCC(nil),
+				WithIsDraft(nil),
+				WithIsEasyReader(nil),
+				WithIsLarge(nil),
 			},
 			want: &Caption{
-				Fields:       common.Fields{},
 				IsAutoSynced: new(false),
 				IsCC:         new(false),
 				IsDraft:      new(false),
@@ -120,58 +94,12 @@ func TestNewCaption(t *testing.T) {
 				IsLarge:      new(false),
 			},
 		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithFile(""),
-					WithAudioTrackType(""),
-					WithLanguage(""),
-					WithName(""),
-					WithTrackKind(""),
-					WithOBO(""),
-					WithOBOCO(""),
-					WithVideoId(""),
-					WithTfmt(""),
-					WithTlang(""),
-				},
-			},
-			want: &Caption{
-				OBOCO:          "",
-				File:           "",
-				AudioTrackType: "",
-				Language:       "",
-				Name:           "",
-				TrackKind:      "",
-				OBO:            "",
-				VideoId:        "",
-				Tfmt:           "",
-				Tlang:          "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"caption1"}),
-					WithLanguage("fr"),
-					WithVideoId("video456"),
-					WithIsCC(new(true)),
-				},
-			},
-			want: &Caption{
-				Ids:      []string{"caption1"},
-				Language: "fr",
-				VideoId:  "video456",
-				IsCC:     new(true),
-			},
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewCaption(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
+				if got := NewCaption(tt.opts...); !reflect.DeepEqual(got, tt.want) {
 					t.Errorf("%s\nNewCaption() = %v\nwant %v", tt.name, got, tt.want)
 				}
 			},
@@ -180,115 +108,43 @@ func TestNewCaption(t *testing.T) {
 }
 
 func TestCaption_Get(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantLen int
-		wantErr bool
-	}{
-		{
-			name: "get captions with videoId",
-			opts: []Option{
-				WithVideoId("video-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("videoId") != "video-id" {
-					t.Errorf(
-						"expected videoId=video-id, got %s", r.URL.Query().Get("videoId"),
-					)
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if q.Get("videoId") != "video-id" {
+					t.Errorf("expected videoId=video-id, got %s", q.Get("videoId"))
 				}
-			},
-			wantLen: 2,
-			wantErr: false,
-		},
-		{
-			name: "get captions with ids",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithIds([]string{"id1", "id2"}),
-			},
-			verify: func(r *http.Request) {
-				ids := r.URL.Query()["id"]
-				if len(ids) != 2 || ids[0] != "id1" || ids[1] != "id2" {
-					t.Errorf("expected id=[id1 id2], got %v", ids)
+				if !slices.Equal(q["id"], []string{"id1", "id2"}) {
+					t.Errorf("expected id=[id1 id2], got %v", q["id"])
 				}
-			},
-			wantLen: 2,
-			wantErr: false,
-		},
-		{
-			name: "get captions with onBehalfOf",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithOBO("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOf") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOf=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOf"),
-					)
+				if q.Get("onBehalfOf") != "channel-id" {
+					t.Errorf("expected onBehalfOf=channel-id, got %s", q.Get("onBehalfOf"))
 				}
-			},
-			wantLen: 2,
-			wantErr: false,
-		},
-		{
-			name: "get captions with onBehalfOfContentOwner",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithOBOCO("content-owner"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "content-owner" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=content-owner, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+				if q.Get("onBehalfOfContentOwner") != "content-owner" {
+					t.Errorf("expected onBehalfOfContentOwner=content-owner, got %s", q.Get("onBehalfOfContentOwner"))
 				}
-			},
-			wantLen: 2,
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "1", "snippet": {"videoId": "video-id"}},
-						{"id": "2", "snippet": {"videoId": "video-id"}}
-					]
-				}`),
-							)
-						},
-					),
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(
+					w, `{"items":[{"id":"1","snippet":{"videoId":"video-id"}},{"id":"2","snippet":{"videoId":"video-id"}}]}`,
 				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				got, err := c.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("Caption.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
-				}
-				if len(got) != tt.wantLen {
-					t.Errorf(
-						"Caption.Get() got length = %v, want %v", len(got), tt.wantLen,
-					)
-				}
 			},
-		)
+		),
+	)
+
+	c := NewCaption(
+		WithService(svc),
+		WithVideoId("video-id"),
+		WithIds([]string{"id1", "id2"}),
+		WithOBO("channel-id"),
+		WithOBOCO("content-owner"),
+	)
+	got, err := c.Get()
+	if err != nil {
+		t.Fatalf("Caption.Get() error = %v", err)
+	}
+	if len(got) != 2 {
+		t.Errorf("Caption.Get() got length = %d, want 2", len(got))
 	}
 }
 
@@ -308,202 +164,199 @@ func TestCaption_List(t *testing.T) {
 }
 
 func TestCaption_Insert(t *testing.T) {
+	tmpDir := common.UseTempRoot(t)
+	if err := os.WriteFile(
+		filepath.Join(tmpDir, "test_caption.srt"),
+		[]byte("1\n00:00:01,000 --> 00:00:04,000\nHello"),
+		0o644,
+	); err != nil {
+		t.Fatalf("failed to create dummy file: %v", err)
+	}
+
 	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
+		name      string
+		opts      []Option
+		handler   http.HandlerFunc
+		wantErr   bool
+		targetErr error
 	}{
 		{
-			name: "insert caption",
+			name: "insert caption with options",
 			opts: []Option{
 				WithVideoId("video-id"),
 				WithLanguage("en"),
 				WithName("English"),
 				WithFile("test_caption.srt"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert caption with onBehalfOf",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithFile("test_caption.srt"),
 				WithOBO("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOf") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOf=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOf"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert caption with onBehalfOfContentOwner",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithFile("test_caption.srt"),
 				WithOBOCO("content-owner"),
 			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "content-owner" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=content-owner, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					t.Errorf("expected POST, got %s", r.Method)
 				}
+				q := r.URL.Query()
+				if q.Get("onBehalfOf") != "channel-id" {
+					t.Errorf("expected onBehalfOf=channel-id, got %s", q.Get("onBehalfOf"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "content-owner" {
+					t.Errorf("expected onBehalfOfContentOwner=content-owner, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"new-caption-id","snippet":{"videoId":"video-id"}}`)
 			},
-			wantErr: false,
+		},
+		{
+			name: "file open error",
+			opts: []Option{WithFile("non_existent.srt")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+			wantErr: true,
+		},
+		{
+			name: "blocked credential file",
+			opts: []Option{WithFile("client_secret.json")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			},
+			wantErr:   true,
+			targetErr: pkg.ErrBlockedFile,
+		},
+		{
+			name: "api error",
+			opts: []Option{WithFile("test_caption.srt")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantErr: true,
 		},
 	}
 
-	err := os.WriteFile(
-		"test_caption.srt", []byte("1\n00:00:01,000 --> 00:00:04,000\nHello"), 0644,
-	)
-	if err != nil {
-		t.Fatalf("failed to create dummy file: %v", err)
-	}
-	defer func() { _ = os.Remove("test_caption.srt") }()
-
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"id": "new-caption-id", "snippet": {"videoId": "video-id"}}`))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				var buf bytes.Buffer
-				if err := c.Insert(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Caption.Insert() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			svc := common.NewTestService(t, tt.handler)
+			c := NewCaption(append([]Option{WithService(svc)}, tt.opts...)...)
+			err := c.Insert(&bytes.Buffer{})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Caption.Insert() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
+				t.Errorf("Caption.Insert() error = %v, want %v", err, tt.targetErr)
+			}
+		})
 	}
 }
 
 func TestCaption_Update(t *testing.T) {
+	tmpDir := common.UseTempRoot(t)
+	if err := os.WriteFile(filepath.Join(tmpDir, "test_caption.srt"), []byte("1\n00:00:00,000 --> 00:00:01,000\nHi\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
+		name      string
+		opts      []Option
+		handler   http.HandlerFunc
+		wantErr   bool
+		targetErr error
 	}{
 		{
-			name: "update caption",
+			name: "update caption with options",
 			opts: []Option{
 				WithVideoId("video-id"),
 				WithIds([]string{"caption-id"}),
+				WithAudioTrackType("primary"),
+				WithIsAutoSynced(new(true)),
+				WithIsCC(new(true)),
+				WithIsDraft(new(true)),
+				WithIsEasyReader(new(false)),
+				WithIsLarge(new(false)),
 				WithLanguage("es"),
-			},
-			verify: func(r *http.Request) {
-				switch r.Method {
-				case "PUT":
-					if r.URL.Query().Get("part") != "snippet" {
-						t.Errorf("expected part=snippet, got %s", r.URL.Query().Get("part"))
-					}
-				case "GET":
-					if r.URL.Query().Get("videoId") != "video-id" {
-						t.Errorf(
-							"expected videoId=video-id, got %s", r.URL.Query().Get("videoId"),
-						)
-					}
-				default:
-					t.Errorf("unexpected method %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update caption with onBehalfOf",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithIds([]string{"caption-id"}),
+				WithName("Spanish"),
+				WithTrackKind("standard"),
+				WithFile("test_caption.srt"),
 				WithOBO("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if r.URL.Query().Get("onBehalfOf") != "channel-id" {
-						t.Errorf(
-							"expected onBehalfOf=channel-id, got %s",
-							r.URL.Query().Get("onBehalfOf"),
-						)
-					}
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update caption with onBehalfOfContentOwner",
-			opts: []Option{
-				WithVideoId("video-id"),
-				WithIds([]string{"caption-id"}),
 				WithOBOCO("content-owner"),
 			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if r.URL.Query().Get("onBehalfOfContentOwner") != "content-owner" {
-						t.Errorf(
-							"expected onBehalfOfContentOwner=content-owner, got %s",
-							r.URL.Query().Get("onBehalfOfContentOwner"),
-						)
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					if got := r.URL.Query().Get("videoId"); got != "video-id" {
+						t.Errorf("expected videoId=video-id, got %s", got)
 					}
+					_, _ = io.WriteString(w, `{"items":[{"id":"caption-id","snippet":{"videoId":"video-id","language":"en"}}]}`)
+					return
 				}
+				if r.Method != http.MethodPut {
+					t.Errorf("unexpected method %s", r.Method)
+				}
+				q := r.URL.Query()
+				if q.Get("part") != "snippet" {
+					t.Errorf("expected part=snippet, got %s", q.Get("part"))
+				}
+				if q.Get("onBehalfOf") != "channel-id" {
+					t.Errorf("expected onBehalfOf=channel-id, got %s", q.Get("onBehalfOf"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "content-owner" {
+					t.Errorf("expected onBehalfOfContentOwner=content-owner, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				_, _ = io.WriteString(w, `{"id":"caption-id","snippet":{"videoId":"video-id","language":"es"}}`)
 			},
-			wantErr: false,
+		},
+		{
+			name: "file open error",
+			opts: []Option{WithFile("non_existent.srt"), WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"items":[{"id":"1","snippet":{"videoId":"v1"}}]}`)
+			},
+			wantErr: true,
+		},
+		{
+			name: "get error",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantErr: true,
+		},
+		{
+			name: "no caption found",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"items":[]}`)
+			},
+			wantErr:   true,
+			targetErr: common.ErrNotFound,
+		},
+		{
+			name: "api update error",
+			opts: []Option{WithVideoId("v1")},
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet {
+					w.Header().Set("Content-Type", "application/json")
+					_, _ = io.WriteString(w, `{"items":[{"id":"1","snippet":{"videoId":"v1"}}]}`)
+					return
+				}
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							if r.Method == "GET" {
-								_, _ = w.Write(
-									[]byte(`{
-						"items": [
-							{"id": "caption-id", "snippet": {"videoId": "video-id", "language": "en"}}
-						]
-					}`),
-								)
-							} else {
-								_, _ = w.Write([]byte(`{"id": "caption-id", "snippet": {"videoId": "video-id", "language": "es"}}`))
-							}
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				var buf bytes.Buffer
-				if err := c.Update(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Caption.Update() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			svc := common.NewTestService(t, tt.handler)
+			c := NewCaption(append([]Option{WithService(svc)}, tt.opts...)...)
+			err := c.Update(&bytes.Buffer{})
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("Caption.Update() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
+				t.Errorf("Caption.Update() error = %v, want %v", err, tt.targetErr)
+			}
+		})
 	}
 }
 
@@ -511,379 +364,113 @@ func TestCaption_Delete(t *testing.T) {
 	tests := []struct {
 		name    string
 		opts    []Option
-		verify  func(*http.Request)
+		handler http.HandlerFunc
 		wantErr bool
 	}{
 		{
-			name: "delete caption",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
-					t.Errorf("expected DELETE, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete caption with onBehalfOf",
+			name: "delete caption with options",
 			opts: []Option{
 				WithIds([]string{"caption-id"}),
 				WithOBO("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOf") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOf=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOf"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete caption with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
 				WithOBOCO("content-owner"),
 			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "content-owner" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=content-owner, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete {
+					t.Errorf("expected DELETE, got %s", r.Method)
 				}
+				q := r.URL.Query()
+				if q.Get("onBehalfOf") != "channel-id" {
+					t.Errorf("expected onBehalfOf=channel-id, got %s", q.Get("onBehalfOf"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "content-owner" {
+					t.Errorf("expected onBehalfOfContentOwner=content-owner, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
+		},
+		{
+			name: "api error",
+			opts: []Option{WithIds([]string{"id1"})},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+			},
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				var buf bytes.Buffer
-				if err := c.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Caption.Delete() error = %v, wantErr %v", err, tt.wantErr)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			svc := common.NewTestService(t, tt.handler)
+			c := NewCaption(append([]Option{WithService(svc)}, tt.opts...)...)
+			if err := c.Delete(&bytes.Buffer{}); (err != nil) != tt.wantErr {
+				t.Errorf("Caption.Delete() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
 	}
 }
 
 func TestCaption_Download(t *testing.T) {
+	common.UseTempRoot(t)
+
 	tests := []struct {
 		name    string
 		opts    []Option
-		verify  func(*http.Request)
+		handler http.HandlerFunc
 		wantErr bool
 	}{
 		{
-			name: "download caption",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
-				WithFile("downloaded.srt"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "GET" {
-					t.Errorf("expected GET, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "download caption with tfmt",
+			name: "download caption with options",
 			opts: []Option{
 				WithIds([]string{"caption-id"}),
 				WithFile("downloaded.srt"),
 				WithTfmt("vtt"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("tfmt") != "vtt" {
-					t.Errorf("expected tfmt=vtt, got %s", r.URL.Query().Get("tfmt"))
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "download caption with tlang",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
-				WithFile("downloaded.srt"),
 				WithTlang("es"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("tlang") != "es" {
-					t.Errorf("expected tlang=es, got %s", r.URL.Query().Get("tlang"))
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "download caption with onBehalfOf",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
-				WithFile("downloaded.srt"),
 				WithOBO("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOf") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOf=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOf"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "download caption with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"caption-id"}),
-				WithFile("downloaded.srt"),
 				WithOBOCO("content-owner"),
 			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "content-owner" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=content-owner, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							_, _ = w.Write([]byte("1\n00:00:01,000 --> 00:00:04,000\nDownloaded Caption"))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				var buf bytes.Buffer
-				if err := c.Download(&buf); (err != nil) != tt.wantErr {
-					t.Errorf("Caption.Download() error = %v, wantErr %v", err, tt.wantErr)
-				}
-				defer func() { _ = os.Remove("downloaded.srt") }()
-			},
-		)
-	}
-}
-
-func TestCaption_Insert_Error(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	t.Cleanup(func() {
-		pkg.Root = oldRoot
-		_ = root.Close()
-	})
-
-	if err := os.WriteFile(
-		filepath.Join(tmpDir, "test.srt"), []byte("content"), 0644,
-	); err != nil {
-		t.Fatal(err)
-	}
-
-	tests := []struct {
-		name      string
-		file      string
-		handler   http.HandlerFunc
-		targetErr error
-	}{
-		{
-			name: "file open error",
-			file: "non_existent.srt",
 			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusOK)
+				if r.Method != http.MethodGet {
+					t.Errorf("expected GET, got %s", r.Method)
+				}
+				q := r.URL.Query()
+				for k, want := range map[string]string{
+					"tfmt":                   "vtt",
+					"tlang":                  "es",
+					"onBehalfOf":             "channel-id",
+					"onBehalfOfContentOwner": "content-owner",
+				} {
+					if got := q.Get(k); got != want {
+						t.Errorf("expected %s=%s, got %s", k, want, got)
+					}
+				}
+				_, _ = io.WriteString(w, "1\n00:00:01,000 --> 00:00:04,000\nDownloaded Caption")
 			},
-		},
-		{
-			name: "blocked credential file",
-			file: "client_secret.json",
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusOK)
-			},
-			targetErr: pkg.ErrBlockedFile,
 		},
 		{
 			name: "api error",
-			file: "test.srt",
-			handler: func(w http.ResponseWriter, r *http.Request) {
+			opts: []Option{WithIds([]string{"id1"}), WithFile("out.srt")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusInternalServerError)
 			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(t, tt.handler)
-				c := NewCaption(WithFile(tt.file), WithService(svc))
-				err := c.Insert(&bytes.Buffer{})
-				if err == nil {
-					t.Fatalf("Caption.Insert() error = nil, want error")
-				}
-				if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
-					t.Errorf("Caption.Insert() error = %v, want %v", err, tt.targetErr)
-				}
-			},
-		)
-	}
-}
-
-func TestCaption_Update_Error(t *testing.T) {
-	tmpDir := t.TempDir()
-	root, err := os.OpenRoot(tmpDir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	oldRoot := pkg.Root
-	pkg.Root = root
-	t.Cleanup(func() {
-		pkg.Root = oldRoot
-		_ = root.Close()
-	})
-
-	tests := []struct {
-		name      string
-		opts      []Option
-		handler   http.HandlerFunc
-		targetErr error
-	}{
-		{
-			name: "file open error",
-			opts: []Option{WithFile("non_existent.srt"), WithVideoId("v1")},
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"items": [{"id": "1", "snippet": {"videoId": "v1"}}]}`))
-			},
-		},
-		{
-			name: "get error",
-			opts: []Option{WithVideoId("v1")},
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusInternalServerError)
-			},
-		},
-		{
-			name: "no caption found",
-			opts: []Option{WithVideoId("v1")},
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"items": []}`))
-			},
-			targetErr: common.ErrNotFound,
-		},
-		{
-			name: "api update error",
-			opts: []Option{WithVideoId("v1")},
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				if r.Method == "GET" {
-					w.Header().Set("Content-Type", "application/json")
-					_, _ = w.Write([]byte(`{"items": [{"id": "1", "snippet": {"videoId": "v1"}}]}`))
-					return
-				}
-				w.WriteHeader(http.StatusInternalServerError)
-			},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(t, tt.handler)
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				c := NewCaption(opts...)
-				err := c.Update(&bytes.Buffer{})
-				if err == nil {
-					t.Fatalf("Caption.Update() error = nil, want error")
-				}
-				if tt.targetErr != nil && !errors.Is(err, tt.targetErr) {
-					t.Errorf("Caption.Update() error = %v, want %v", err, tt.targetErr)
-				}
-			},
-		)
-	}
-}
-
-func TestCaption_Delete_Error(t *testing.T) {
-	svc := common.NewTestService(
-		t, http.HandlerFunc(
-			func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusInternalServerError)
-			},
-		),
-	)
-
-	c := NewCaption(WithService(svc), WithIds([]string{"id1"}))
-	if err := c.Delete(&bytes.Buffer{}); err == nil {
-		t.Error("expected error from Delete, got nil")
-	}
-}
-
-func TestCaption_Download_Error(t *testing.T) {
-	tests := []struct {
-		name    string
-		file    string
-		handler http.HandlerFunc
-	}{
-		{
-			name: "api error",
-			file: "out.srt",
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				w.WriteHeader(http.StatusInternalServerError)
-			},
+			wantErr: true,
 		},
 		{
 			name: "file creation error",
-			file: t.TempDir(),
-			handler: func(w http.ResponseWriter, r *http.Request) {
-				_, _ = w.Write([]byte("content"))
+			opts: []Option{WithIds([]string{"id1"}), WithFile(".")},
+			handler: func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, "content")
 			},
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(t, tt.handler)
-				c := NewCaption(
-					WithService(svc), WithIds([]string{"id1"}), WithFile(tt.file),
-				)
-				if err := c.Download(&bytes.Buffer{}); err == nil {
-					t.Errorf("Caption.Download() error = nil, want error")
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			svc := common.NewTestService(t, tt.handler)
+			c := NewCaption(append([]Option{WithService(svc)}, tt.opts...)...)
+			if err := c.Download(&bytes.Buffer{}); (err != nil) != tt.wantErr {
+				t.Errorf("Caption.Download() error = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
 	}
 }

@@ -16,29 +16,23 @@ import (
 )
 
 func TestNewThirdPartyLink(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IThirdPartyLink[youtube.ThirdPartyLink]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithLinkingToken("token123"),
-					WithType("channelToStoreLink"),
-					WithLinkStatus("linked"),
-					WithExternalChannelId("ext-channel-123"),
-					WithParts([]string{"snippet", "status"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithLinkingToken("token123"),
+				WithType("channelToStoreLink"),
+				WithLinkStatus("linked"),
+				WithExternalChannelId("ext-channel-123"),
+				WithParts([]string{"snippet", "status"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &ThirdPartyLink{
 				Service:           svc,
@@ -52,50 +46,14 @@ func TestNewThirdPartyLink(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &ThirdPartyLink{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithLinkingToken(""),
-					WithType(""),
-					WithLinkStatus(""),
-					WithExternalChannelId(""),
-					WithOutput(""),
-				},
-			},
-			want: &ThirdPartyLink{
-				Output:            "",
-				LinkingToken:      "",
-				Type:              "",
-				LinkStatus:        "",
-				ExternalChannelId: "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithLinkingToken("token456"),
-					WithType("channelToStoreLink"),
-				},
-			},
-			want: &ThirdPartyLink{
-				Fields:       common.Fields{},
-				LinkingToken: "token456",
-				Type:         "channelToStoreLink",
-			},
+			want: &ThirdPartyLink{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewThirdPartyLink(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewThirdPartyLink(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(
@@ -242,6 +200,7 @@ func TestThirdPartyLink_Insert(t *testing.T) {
 				WithLinkingToken("token123"),
 				WithType("channelToStoreLink"),
 				WithLinkStatus("pending"),
+				WithExternalChannelId("ext-channel"),
 				WithParts([]string{"snippet", "status"}),
 			},
 			verify: func(r *http.Request) {
@@ -322,6 +281,7 @@ func TestThirdPartyLink_Update(t *testing.T) {
 				WithLinkingToken("token123"),
 				WithType("channelToStoreLink"),
 				WithLinkStatus("linked"),
+				WithExternalChannelId("ext-channel"),
 				WithParts([]string{"snippet", "status"}),
 			},
 			verify: func(r *http.Request) {
@@ -403,6 +363,8 @@ func TestThirdPartyLink_Delete(t *testing.T) {
 			opts: []Option{
 				WithLinkingToken("token123"),
 				WithType("channelToStoreLink"),
+				WithExternalChannelId("ext-channel"),
+				WithParts([]string{"snippet"}),
 			},
 			verify: func(r *http.Request) {
 				if r.Method != "DELETE" {

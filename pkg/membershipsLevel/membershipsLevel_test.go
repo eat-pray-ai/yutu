@@ -14,25 +14,19 @@ import (
 )
 
 func TestNewMembershipsLevel(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IMembershipsLevel[youtube.MembershipsLevel]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithParts([]string{"snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithParts([]string{"snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &MembershipsLevel{
 				Service: svc,
@@ -42,28 +36,14 @@ func TestNewMembershipsLevel(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &MembershipsLevel{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithOutput(""),
-				},
-			},
-			want: &MembershipsLevel{
-				Output: "",
-			},
+			want: &MembershipsLevel{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewMembershipsLevel(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewMembershipsLevel(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(

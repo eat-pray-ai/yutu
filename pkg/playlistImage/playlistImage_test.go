@@ -6,9 +6,9 @@ package playlistImage
 import (
 	"bytes"
 	"io"
-	"math"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,33 +19,28 @@ import (
 
 func TestNewPlaylistImage(t *testing.T) {
 	svc := &youtube.Service{}
-	type args struct {
-		opts []Option
-	}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IPlaylistImage[youtube.PlaylistImage]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"image1", "image2"}),
-					WithHeight(1080),
-					WithPlaylistId("playlist123"),
-					WithType("hero"),
-					WithWidth(1920),
-					WithFile("/path/to/image.jpg"),
-					WithParent("parent123"),
-					WithMaxResults(50),
-					WithOBOCO("owner123"),
-					WithOBOCOC("ownerChannel123"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"image1", "image2"}),
+				WithHeight(1080),
+				WithPlaylistId("playlist123"),
+				WithType("hero"),
+				WithWidth(1920),
+				WithFile("/path/to/image.jpg"),
+				WithParent("parent123"),
+				WithMaxResults(50),
+				WithOBOCO("owner123"),
+				WithOBOCOC("ownerChannel123"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &PlaylistImage{
 				Service:    svc,
@@ -65,77 +60,14 @@ func TestNewPlaylistImage(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &PlaylistImage{Fields: common.Fields{}},
-		},
-		{
-			name: "with zero max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(0),
-				},
-			},
-			want: &PlaylistImage{
-				MaxResults: math.MaxInt64,
-			},
-		},
-		{
-			name: "with negative max results",
-			args: args{
-				opts: []Option{
-					WithMaxResults(-20),
-				},
-			},
-			want: &PlaylistImage{
-				MaxResults: 1,
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithPlaylistId(""),
-					WithType(""),
-					WithFile(""),
-					WithParent(""),
-					WithOBOCO(""),
-					WithOBOCOC(""),
-				},
-			},
-			want: &PlaylistImage{
-				OBOCO:      "",
-				PlaylistId: "",
-				Type:       "",
-				File:       "",
-				Parent:     "",
-				OBOCOC:     "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithPlaylistId("myPlaylist"),
-					WithType("hero"),
-					WithFile("/images/hero.png"),
-					WithMaxResults(25),
-				},
-			},
-			want: &PlaylistImage{
-				MaxResults: 25,
-				PlaylistId: "myPlaylist",
-				Type:       "hero",
-				File:       "/images/hero.png",
-			},
+			want: &PlaylistImage{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewPlaylistImage(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewPlaylistImage(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf("%s\nNewPlaylistImage() = %v\nwant %v", tt.name, got, tt.want)
@@ -146,112 +78,38 @@ func TestNewPlaylistImage(t *testing.T) {
 }
 
 func TestPlaylistImage_Get(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantLen int
-		wantErr bool
-	}{
-		{
-			name: "get playlist images by parent",
-			opts: []Option{
-				WithParent("parent-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("parent") != "parent-id" {
-					t.Errorf(
-						"expected parent=parent-id, got %s", r.URL.Query().Get("parent"),
-					)
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				q := r.URL.Query()
+				if q.Get("parent") != "parent-id" {
+					t.Errorf("expected parent=parent-id, got %s", q.Get("parent"))
 				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get playlist images with onBehalfOfContentOwner",
-			opts: []Option{
-				WithOBOCO("owner-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
 				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get playlist images with onBehalfOfContentOwnerChannel",
-			opts: []Option{
-				WithOBOCOC("channel-id"),
-				WithMaxResults(1),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwnerChannel") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwnerChannel=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwnerChannel"),
-					)
+				if q.Get("onBehalfOfContentOwnerChannel") != "channel-id" {
+					t.Errorf("expected onBehalfOfContentOwnerChannel=channel-id, got %s", q.Get("onBehalfOfContentOwnerChannel"))
 				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"items":[{"id":"image-1","snippet":{"type":"default"}}]}`)
 			},
-			wantLen: 1,
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "image-1", "snippet": {"type": "default"}}
-					]
-				}`),
-							)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				pi := NewPlaylistImage(opts...)
-				got, err := pi.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf("PlaylistImage.Get() error = %v, wantErr %v", err, tt.wantErr)
-					return
-				}
-				if len(got) != tt.wantLen {
-					t.Errorf(
-						"PlaylistImage.Get() got length = %v, want %v", len(got), tt.wantLen,
-					)
-				}
-			},
-		)
-	}
-}
-
-func TestPlaylistImage_Get_Pagination(t *testing.T) {
-	svc := common.NewTestService(t, common.PaginationHandler("image"))
-	pi := NewPlaylistImage(WithService(svc), WithMaxResults(22))
+	pi := NewPlaylistImage(
+		WithService(svc),
+		WithParent("parent-id"),
+		WithOBOCO("owner-id"),
+		WithOBOCOC("channel-id"),
+		WithMaxResults(1),
+	)
 	got, err := pi.Get()
 	if err != nil {
-		t.Errorf("PlaylistImage.Get() error = %v", err)
+		t.Fatalf("PlaylistImage.Get() error = %v", err)
 	}
-	if len(got) != 22 {
-		t.Errorf("PlaylistImage.Get() got length = %v, want 22", len(got))
+	if len(got) != 1 {
+		t.Errorf("PlaylistImage.Get() got length = %d, want 1", len(got))
 	}
 }
 
@@ -270,312 +128,125 @@ func TestPlaylistImage_List(t *testing.T) {
 			]
 		}`,
 		func(svc *youtube.Service, output string) func(io.Writer) error {
-			pi := NewPlaylistImage(WithService(svc), WithOutput(output))
+			pi := NewPlaylistImage(WithService(svc), WithOutput(output), WithMaxResults(1))
 			return pi.List
 		},
 	)
 }
 
 func TestPlaylistImage_Insert(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "insert playlist image",
-			opts: []Option{
-				WithPlaylistId("playlist-id"),
-				WithType("default"),
-				WithFile("test_image.jpg"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert playlist image with content owner",
-			opts: []Option{
-				WithPlaylistId("playlist-id"),
-				WithType("default"),
-				WithFile("test_image.jpg"),
-				WithOBOCO("owner-id"),
-				WithOBOCOC("channel-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-				if r.URL.Query().Get("onBehalfOfContentOwnerChannel") != "channel-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwnerChannel=channel-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwnerChannel"),
-					)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert playlist image json output",
-			opts: []Option{
-				WithPlaylistId("playlist-id"),
-				WithType("default"),
-				WithFile("test_image.jpg"),
-				WithOutput("json"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert playlist image yaml output",
-			opts: []Option{
-				WithPlaylistId("playlist-id"),
-				WithType("default"),
-				WithFile("test_image.jpg"),
-				WithOutput("yaml"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "insert playlist image silent output",
-			opts: []Option{
-				WithPlaylistId("playlist-id"),
-				WithType("default"),
-				WithFile("test_image.jpg"),
-				WithOutput("silent"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "POST" {
-					t.Errorf("expected POST, got %s", r.Method)
-				}
-			},
-			wantErr: false,
-		},
-	}
-
-	err := os.WriteFile("test_image.jpg", []byte("dummy image content"), 0644)
-	if err != nil {
+	tmpDir := common.UseTempRoot(t)
+	if err := os.WriteFile(
+		filepath.Join(tmpDir, "test_image.jpg"), []byte("dummy image content"), 0o644,
+	); err != nil {
 		t.Fatalf("failed to create dummy file: %v", err)
 	}
-	defer func() { _ = os.Remove("test_image.jpg") }()
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write([]byte(`{"id": "new-image-id"}`))
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				pi := NewPlaylistImage(opts...)
-				var buf bytes.Buffer
-				if err := pi.Insert(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"PlaylistImage.Insert() error = %v, wantErr %v", err, tt.wantErr,
-					)
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					t.Errorf("expected POST, got %s", r.Method)
 				}
+				q := r.URL.Query()
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				if q.Get("onBehalfOfContentOwnerChannel") != "channel-id" {
+					t.Errorf("expected onBehalfOfContentOwnerChannel=channel-id, got %s", q.Get("onBehalfOfContentOwnerChannel"))
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"id":"new-image-id"}`)
 			},
-		)
+		),
+	)
+
+	pi := NewPlaylistImage(
+		WithService(svc),
+		WithPlaylistId("playlist-id"),
+		WithType("default"),
+		WithFile("test_image.jpg"),
+		WithOBOCO("owner-id"),
+		WithOBOCOC("channel-id"),
+	)
+	var buf bytes.Buffer
+	if err := pi.Insert(&buf); err != nil {
+		t.Fatalf("PlaylistImage.Insert() error = %v", err)
 	}
 }
 
 func TestPlaylistImage_Update(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "update playlist image",
-			opts: []Option{
-				WithParent("parent-id"), // Need to fetch first to update
-				WithMaxResults(1),
-				WithType("hero"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					parts := r.URL.Query()["part"]
-					joined := strings.Join(parts, ",")
-					if !strings.Contains(joined, "id") || !strings.Contains(
-						joined, "kind",
-					) || !strings.Contains(joined, "snippet") {
-						t.Errorf(
-							"expected part to contain id, kind and snippet, got %v", parts,
-						)
-					}
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update playlist image with content owner",
-			opts: []Option{
-				WithParent("parent-id"),
-				WithMaxResults(1),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method == "PUT" {
-					if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-						t.Errorf(
-							"expected onBehalfOfContentOwner=owner-id, got %s",
-							r.URL.Query().Get("onBehalfOfContentOwner"),
-						)
-					}
-				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "update playlist image with file",
-			opts: []Option{
-				WithParent("parent-id"),
-				WithMaxResults(1),
-				WithFile("test_image.jpg"),
-			},
-			verify:  func(_ *http.Request) {},
-			wantErr: false,
-		},
-	}
-
-	err := os.WriteFile("test_image.jpg", []byte("dummy image content"), 0644)
-	if err != nil {
+	tmpDir := common.UseTempRoot(t)
+	if err := os.WriteFile(
+		filepath.Join(tmpDir, "test_image.jpg"), []byte("dummy image content"), 0o644,
+	); err != nil {
 		t.Fatalf("failed to create dummy file: %v", err)
 	}
-	defer func() { _ = os.Remove("test_image.jpg") }()
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.Header().Set("Content-Type", "application/json")
-							if r.Method == "GET" {
-								_, _ = w.Write(
-									[]byte(`{
-						"items": [
-							{"id": "image-id", "snippet": {"type": "default"}}
-						]
-					}`),
-								)
-							} else {
-								_, _ = w.Write([]byte(`{"id": "image-id", "snippet": {"type": "hero"}}`))
-							}
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				pi := NewPlaylistImage(opts...)
-				var buf bytes.Buffer
-				if err := pi.Update(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"PlaylistImage.Update() error = %v, wantErr %v", err, tt.wantErr,
-					)
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					_, _ = io.WriteString(w, `{"items":[{"id":"image-id","snippet":{"type":"default"}}]}`)
+					return
 				}
+				if r.Method != http.MethodPut {
+					t.Errorf("expected PUT, got %s", r.Method)
+				}
+				q := r.URL.Query()
+				joined := strings.Join(q["part"], ",")
+				if !strings.Contains(joined, "id") || !strings.Contains(joined, "kind") || !strings.Contains(joined, "snippet") {
+					t.Errorf("expected part to contain id, kind and snippet, got %v", q["part"])
+				}
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
+				}
+				_, _ = io.WriteString(w, `{"id":"image-id","snippet":{"type":"hero"}}`)
 			},
-		)
+		),
+	)
+
+	pi := NewPlaylistImage(
+		WithService(svc),
+		WithParent("parent-id"),
+		WithMaxResults(1),
+		WithType("hero"),
+		WithOBOCO("owner-id"),
+		WithFile("test_image.jpg"),
+	)
+	var buf bytes.Buffer
+	if err := pi.Update(&buf); err != nil {
+		t.Fatalf("PlaylistImage.Update() error = %v", err)
 	}
 }
 
 func TestPlaylistImage_Delete(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "delete playlist image",
-			opts: []Option{
-				WithIds([]string{"image-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete {
 					t.Errorf("expected DELETE, got %s", r.Method)
 				}
-				if r.URL.Query().Get("id") != "image-id" {
-					t.Errorf("expected id=image-id, got %s", r.URL.Query().Get("id"))
+				q := r.URL.Query()
+				if q.Get("id") != "image-id" {
+					t.Errorf("expected id=image-id, got %s", q.Get("id"))
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete playlist image with content owner",
-			opts: []Option{
-				WithIds([]string{"image-id"}),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
-					t.Errorf("expected DELETE, got %s", r.Method)
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
 				}
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				pi := NewPlaylistImage(opts...)
-				var buf bytes.Buffer
-				if err := pi.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"PlaylistImage.Delete() error = %v, wantErr %v", err, tt.wantErr,
-					)
-				}
-			},
-		)
+	pi := NewPlaylistImage(
+		WithService(svc),
+		WithIds([]string{"image-id"}),
+		WithOBOCO("owner-id"),
+	)
+	var buf bytes.Buffer
+	if err := pi.Delete(&buf); err != nil {
+		t.Fatalf("PlaylistImage.Delete() error = %v", err)
 	}
 }

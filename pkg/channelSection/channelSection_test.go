@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
@@ -15,28 +16,22 @@ import (
 )
 
 func TestNewChannelSection(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IChannelSection[youtube.ChannelSection]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"section1", "section2"}),
-					WithChannelId("channel123"),
-					WithHl("en"),
-					WithMine(new(true)),
-					WithOBOCO("owner123"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithIds([]string{"section1", "section2"}),
+				WithChannelId("channel123"),
+				WithHl("en"),
+				WithMine(new(true)),
+				WithOBOCO("owner123"),
+				WithService(svc),
 			},
 			want: &ChannelSection{
 				Service:   svc,
@@ -49,68 +44,22 @@ func TestNewChannelSection(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &ChannelSection{Fields: common.Fields{}},
+			want: &ChannelSection{},
 		},
 		{
-			name: "with nil boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(nil),
-				},
+			name: "nil boolean option does not overwrite",
+			opts: []Option{
+				WithMine(new(false)),
+				WithMine(nil),
 			},
-			want: &ChannelSection{Fields: common.Fields{}},
-		},
-		{
-			name: "with false boolean options",
-			args: args{
-				opts: []Option{
-					WithMine(new(false)),
-				},
-			},
-			want: &ChannelSection{
-				Fields: common.Fields{},
-				Mine:   new(false),
-			},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithChannelId(""),
-					WithHl(""),
-					WithOBOCO(""),
-				},
-			},
-			want: &ChannelSection{
-				ChannelId: "",
-				Hl:        "",
-				OBOCO:     "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithIds([]string{"section1"}),
-					WithChannelId("partialChannel"),
-					WithHl("fr"),
-				},
-			},
-			want: &ChannelSection{
-				Ids:       []string{"section1"},
-				ChannelId: "partialChannel",
-				Hl:        "fr",
-			},
+			want: &ChannelSection{Mine: new(false)},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewChannelSection(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewChannelSection(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(
@@ -128,83 +77,48 @@ func TestChannelSection_Get(t *testing.T) {
 		opts    []Option
 		verify  func(*http.Request)
 		wantLen int
-		wantErr bool
 	}{
 		{
-			name: "get channel sections by channelId",
+			name: "by channelId, hl, and onBehalfOfContentOwner",
 			opts: []Option{
 				WithChannelId("channel-id"),
+				WithHl("en"),
+				WithOBOCO("owner-id"),
 			},
 			verify: func(r *http.Request) {
-				if r.URL.Query().Get("channelId") != "channel-id" {
-					t.Errorf(
-						"expected channelId=channel-id, got %s",
-						r.URL.Query().Get("channelId"),
-					)
+				q := r.URL.Query()
+				if q.Get("channelId") != "channel-id" {
+					t.Errorf("expected channelId=channel-id, got %s", q.Get("channelId"))
+				}
+				if q.Get("hl") != "en" {
+					t.Errorf("expected hl=en, got %s", q.Get("hl"))
+				}
+				if q.Get("onBehalfOfContentOwner") != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", q.Get("onBehalfOfContentOwner"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channel sections by id",
-			opts: []Option{
-				WithIds([]string{"id1", "id2"}),
-			},
+			name: "by id",
+			opts: []Option{WithIds([]string{"id1", "id2"})},
 			verify: func(r *http.Request) {
 				ids := r.URL.Query()["id"]
-				if len(ids) == 1 && ids[0] == "id1,id2" {
-					return
+				if !slices.Equal(ids, []string{"id1,id2"}) && !slices.Equal(ids, []string{"id1", "id2"}) {
+					t.Errorf("expected id1,id2, got %v", ids)
 				}
-				if len(ids) == 2 && ids[0] == "id1" && ids[1] == "id2" {
-					return
-				}
-				t.Logf("ids: %v", ids)
 			},
 			wantLen: 1,
-			wantErr: false,
 		},
 		{
-			name: "get channel sections mine",
-			opts: []Option{
-				WithMine(new(true)),
-			},
+			name: "mine",
+			opts: []Option{WithMine(new(true))},
 			verify: func(r *http.Request) {
 				if r.URL.Query().Get("mine") != "true" {
 					t.Errorf("expected mine=true, got %s", r.URL.Query().Get("mine"))
 				}
 			},
 			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get channel sections by hl",
-			opts: []Option{
-				WithHl("en"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("hl") != "en" {
-					t.Errorf("expected hl=en, got %s", r.URL.Query().Get("hl"))
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
-		},
-		{
-			name: "get channel sections with onBehalfOfContentOwner",
-			opts: []Option{
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
-				}
-			},
-			wantLen: 1,
-			wantErr: false,
 		},
 	}
 
@@ -218,31 +132,20 @@ func TestChannelSection_Get(t *testing.T) {
 								tt.verify(r)
 							}
 							w.Header().Set("Content-Type", "application/json")
-							_, _ = w.Write(
-								[]byte(`{
-					"items": [
-						{"id": "section-1", "snippet": {"title": "Section 1"}}
-					]
-				}`),
+							_, _ = io.WriteString(
+								w, `{"items":[{"id":"section-1","snippet":{"title":"Section 1"}}]}`,
 							)
 						},
 					),
 				)
 
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				cs := NewChannelSection(opts...)
+				cs := NewChannelSection(append([]Option{WithService(svc)}, tt.opts...)...)
 				got, err := cs.Get()
-				if (err != nil) != tt.wantErr {
-					t.Errorf(
-						"ChannelSection.Get() error = %v, wantErr %v", err, tt.wantErr,
-					)
-					return
+				if err != nil {
+					t.Fatalf("ChannelSection.Get() error = %v", err)
 				}
 				if len(got) != tt.wantLen {
-					t.Errorf(
-						"ChannelSection.Get() got length = %v, want %v", len(got),
-						tt.wantLen,
-					)
+					t.Errorf("ChannelSection.Get() got length = %d, want %d", len(got), tt.wantLen)
 				}
 			},
 		)
@@ -269,65 +172,27 @@ func TestChannelSection_List(t *testing.T) {
 }
 
 func TestChannelSection_Delete(t *testing.T) {
-	tests := []struct {
-		name    string
-		opts    []Option
-		verify  func(*http.Request)
-		wantErr bool
-	}{
-		{
-			name: "delete channel section",
-			opts: []Option{
-				WithIds([]string{"section-id"}),
-			},
-			verify: func(r *http.Request) {
-				if r.Method != "DELETE" {
+	svc := common.NewTestService(
+		t, http.HandlerFunc(
+			func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodDelete {
 					t.Errorf("expected DELETE, got %s", r.Method)
 				}
-			},
-			wantErr: false,
-		},
-		{
-			name: "delete channel section with onBehalfOfContentOwner",
-			opts: []Option{
-				WithIds([]string{"section-id"}),
-				WithOBOCO("owner-id"),
-			},
-			verify: func(r *http.Request) {
-				if r.URL.Query().Get("onBehalfOfContentOwner") != "owner-id" {
-					t.Errorf(
-						"expected onBehalfOfContentOwner=owner-id, got %s",
-						r.URL.Query().Get("onBehalfOfContentOwner"),
-					)
+				if got := r.URL.Query().Get("onBehalfOfContentOwner"); got != "owner-id" {
+					t.Errorf("expected onBehalfOfContentOwner=owner-id, got %s", got)
 				}
+				w.WriteHeader(http.StatusNoContent)
 			},
-			wantErr: false,
-		},
-	}
+		),
+	)
 
-	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				svc := common.NewTestService(
-					t, http.HandlerFunc(
-						func(w http.ResponseWriter, r *http.Request) {
-							if tt.verify != nil {
-								tt.verify(r)
-							}
-							w.WriteHeader(http.StatusNoContent)
-						},
-					),
-				)
-
-				opts := append([]Option{WithService(svc)}, tt.opts...)
-				cs := NewChannelSection(opts...)
-				var buf bytes.Buffer
-				if err := cs.Delete(&buf); (err != nil) != tt.wantErr {
-					t.Errorf(
-						"ChannelSection.Delete() error = %v, wantErr %v", err, tt.wantErr,
-					)
-				}
-			},
-		)
+	cs := NewChannelSection(
+		WithService(svc),
+		WithIds([]string{"section-id"}),
+		WithOBOCO("owner-id"),
+	)
+	var buf bytes.Buffer
+	if err := cs.Delete(&buf); err != nil {
+		t.Fatalf("ChannelSection.Delete() error = %v", err)
 	}
 }

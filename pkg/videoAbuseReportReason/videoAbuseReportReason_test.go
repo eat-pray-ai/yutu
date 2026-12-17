@@ -14,26 +14,20 @@ import (
 )
 
 func TestNewVideoAbuseReportReason(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IVideoAbuseReportReason[youtube.VideoAbuseReportReason]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithHL("en"),
-					WithParts([]string{"id", "snippet"}),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithHL("en"),
+				WithParts([]string{"id", "snippet"}),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &VideoAbuseReportReason{
 				Service: svc,
@@ -44,43 +38,14 @@ func TestNewVideoAbuseReportReason(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &VideoAbuseReportReason{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithHL(""),
-					WithOutput(""),
-				},
-			},
-			want: &VideoAbuseReportReason{
-				Output: "",
-				Hl:     "",
-			},
-		},
-		{
-			name: "with partial options",
-			args: args{
-				opts: []Option{
-					WithHL("ja"),
-					WithParts([]string{"snippet"}),
-				},
-			},
-			want: &VideoAbuseReportReason{
-				Parts: []string{"snippet"},
-				Hl:    "ja",
-			},
+			want: &VideoAbuseReportReason{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewVideoAbuseReportReason(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewVideoAbuseReportReason(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(

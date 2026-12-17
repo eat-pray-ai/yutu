@@ -15,25 +15,19 @@ import (
 )
 
 func TestNewVideoTrainability(t *testing.T) {
-	type args struct {
-		opts []Option
-	}
-
 	svc := &youtube.Service{}
 
 	tests := []struct {
 		name string
-		args args
+		opts []Option
 		want IVideoTrainability[youtube.VideoTrainability]
 	}{
 		{
 			name: "with all options",
-			args: args{
-				opts: []Option{
-					WithVideoId("vid-123"),
-					WithOutput("json"),
-					WithService(svc),
-				},
+			opts: []Option{
+				WithVideoId("vid-123"),
+				WithOutput("json"),
+				WithService(svc),
 			},
 			want: &VideoTrainability{
 				Output:  "json",
@@ -43,30 +37,14 @@ func TestNewVideoTrainability(t *testing.T) {
 		},
 		{
 			name: "with no options",
-			args: args{
-				opts: []Option{},
-			},
-			want: &VideoTrainability{Fields: common.Fields{}},
-		},
-		{
-			name: "with empty string values",
-			args: args{
-				opts: []Option{
-					WithVideoId(""),
-					WithOutput(""),
-				},
-			},
-			want: &VideoTrainability{
-				Output:  "",
-				VideoId: "",
-			},
+			want: &VideoTrainability{},
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(
 			tt.name, func(t *testing.T) {
-				if got := NewVideoTrainability(tt.args.opts...); !reflect.DeepEqual(
+				if got := NewVideoTrainability(tt.opts...); !reflect.DeepEqual(
 					got, tt.want,
 				) {
 					t.Errorf(
@@ -175,4 +153,14 @@ func TestVideoTrainability_List(t *testing.T) {
 			return vt.List
 		},
 	)
+}
+
+func TestVideoTrainability_EnsureService(t *testing.T) {
+	vt := &VideoTrainability{}
+	if err := vt.EnsureService(); err != nil {
+		t.Fatalf("EnsureService() error = %v", err)
+	}
+	if vt.Service == nil {
+		t.Fatal("EnsureService() left Service nil")
+	}
 }
