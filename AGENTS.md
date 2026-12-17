@@ -30,7 +30,7 @@ Go CLI + MCP server + Agent for YouTube.
 
 ## Conventions
 
-- **Secrets**: `client_secret.json` and `youtube.token.json` default to `~/.config/yutu/` (or `$XDG_CONFIG_HOME/yutu/`), encrypted at rest with AES-256-GCM (OS keyring with key-file fallback), falling back to CWD for legacy setups. Override via `YUTU_CREDENTIAL` / `YUTU_TOKEN` or manage with `yutu auth login|status|logout`.
+- **Secrets**: `client_secret.json` and `youtube.token.json` default to `~/.config/yutu/` (or `$XDG_CONFIG_HOME/yutu/`), encrypted at rest with AES-256-GCM (OS keyring with key-file fallback), falling back to CWD for legacy setups. Override via `YUTU_CLIENT` / `YUTU_TOKEN` or manage with `yutu auth login|status|logout`.
 - **Build System**: Bazel is primary, standard Go tools also work.
 - **BUILD.bazel files are auto-generated** — do NOT create or edit them manually. Run `bazel run //:gazelle` to regenerate.
 - After changing dependencies: `bazel run @rules_go//go -- mod tidy -v && bazel mod tidy`.

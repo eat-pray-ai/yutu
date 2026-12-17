@@ -39,11 +39,11 @@
       ],
       "environmentVariables": [
         {
-          "description": "GCP project credential for yutu, Base64 encoded JSON or path to JSON file",
+          "description": "OAuth client secret for yutu, Base64 encoded JSON or path to JSON file",
           "isRequired": true,
           "format": "string",
           "isSecret": true,
-          "name": "YUTU_CREDENTIAL"
+          "name": "YUTU_CLIENT"
         },
         {
           "description": "YouTube authentication token, Base64 encoded JSON or path to JSON file",
@@ -100,11 +100,11 @@
       ],
       "environmentVariables": [
         {
-          "description": "GCP project credential for yutu, Base64 encoded JSON or path to JSON file",
+          "description": "OAuth client secret for yutu, Base64 encoded JSON or path to JSON file",
           "isRequired": true,
           "format": "string",
           "isSecret": true,
-          "name": "YUTU_CREDENTIAL"
+          "name": "YUTU_CLIENT"
         },
         {
           "description": "YouTube authentication token, Base64 encoded JSON or path to JSON file",

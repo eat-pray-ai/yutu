@@ -21,7 +21,7 @@ An account on [Google Cloud Platform](https://console.cloud.google.com/) is requ
 3. **Authenticate**:
 
    ```bash
-   yutu auth --credential client_secret.json
+   yutu auth login --client client_secret.json
    ```
 
    A browser window will open for you to grant YouTube access. After granting permission, a token is saved to `~/.config/yutu/youtube.token.json`.
@@ -50,7 +50,7 @@ Download a prebuilt binary from the [releases page](https://github.com/eat-pray-
 
 ## MCP Server
 
-After installation and authentication, setup one or more AI Agents (`claude`, `opencode`, `pi`, `codex`, `agy`) using `yutu mcp setup --agents`. Credential/token flags accept Path/Base64/JSON; omitted flags use the corresponding environment variable or default file path. Prefer file paths rather than copying inline secrets into Agent settings.
+After installation and authentication, setup one or more AI Agents (`claude`, `opencode`, `pi`, `codex`, `agy`) using `yutu mcp setup --agents`. Client/token flags accept Path/Base64/JSON; omitted flags use the corresponding environment variable or default file path. Prefer file paths rather than copying inline secrets into Agent settings.
 
 ```bash
 yutu mcp setup -a claude,opencode,pi,codex \
@@ -66,11 +66,11 @@ npx skills add eat-pray-ai/yutu --skill youtube-automation
 
 ## Environment Variables
 
-| Variable          | Description                                        | Default                             |
-| ----------------- | -------------------------------------------------- | ----------------------------------- |
-| `YUTU_CREDENTIAL` | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
-| `YUTU_TOKEN`      | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
-| `YUTU_ROOT`       | Root directory for file resolution                 | Current working directory           |
-| `YUTU_LOG_LEVEL`  | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
+| Variable         | Description                                        | Default                             |
+| ---------------- | -------------------------------------------------- | ----------------------------------- |
+| `YUTU_CLIENT`    | Path, Base64, or JSON of OAuth client secret       | `~/.config/yutu/client_secret.json` |
+| `YUTU_TOKEN`     | Path, Base64, JSON, or access token of OAuth token | `~/.config/yutu/youtube.token.json` |
+| `YUTU_ROOT`      | Root directory for file resolution                 | Current working directory           |
+| `YUTU_LOG_LEVEL` | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR`        | `INFO`                              |
 
 For more details, see the [README](https://github.com/eat-pray-ai/yutu#readme).
