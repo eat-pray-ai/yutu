@@ -4,7 +4,12 @@
 package cmd
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg/auth"
@@ -139,4 +144,123 @@ func TestMCPCmdPreRunE_AuthConfig(t *testing.T) {
 			},
 		)
 	}
+}
+
+func TestSetToolExecutionHook(t *testing.T) {
+	SetToolExecutionHook(nil)
+}
+
+func TestSetupOpts_BuildAgentArgs(t *testing.T) {
+	opts := setupOpts{credential: "/tmp/cred.json", token: "/tmp/tok.json"}
+	env := []string{"--env", "YUTU_CREDENTIAL=/tmp/cred.json", "--env", "YUTU_TOKEN=/tmp/tok.json"}
+	tail := []string{"--", "yutu", "mcp", "-m", "stdio"}
+
+	tests := []struct {
+		agent string
+		want  []string
+	}{
+		{"claude", slices.Concat([]string{"mcp", "add", "yutu", "--scope", "user", "--transport", "stdio"}, env, tail)},
+		{"opencode", slices.Concat([]string{"mcp", "add", "yutu", "--global"}, env, tail)},
+		{"pi", slices.Concat([]string{"mcp", "add", "yutu"}, env, tail)},
+		{"codex", slices.Concat([]string{"mcp", "add", "yutu"}, env, tail)},
+		{"agy", slices.Concat([]string{"mcp", "add", "--type", "stdio"}, env, []string{"yutu"}, tail)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.agent, func(t *testing.T) {
+			if got := opts.buildAgentArgs(tt.agent); !slices.Equal(got, tt.want) {
+				t.Errorf("buildAgentArgs(%q) = %v, want %v", tt.agent, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseAgents(t *testing.T) {
+	tests := []struct {
+		name       string
+		values     []string
+		wantAgents []string
+		wantErrs   int
+	}{
+		{
+			name:       "normalizes and deduplicates",
+			values:     []string{" Claude ", "opencode", "claude", "AGY"},
+			wantAgents: []string{"claude", "opencode", "agy"},
+		},
+		{
+			name:       "reports unsupported agent alongside valid ones",
+			values:     []string{"claude", "unknown", "codex"},
+			wantAgents: []string{"claude", "codex"},
+			wantErrs:   1,
+		},
+		{
+			name:     "empty slice yields error",
+			values:   nil,
+			wantErrs: 1,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotAgents []string
+			var gotErrs int
+			for agent, err := range parseAgents(tt.values) {
+				if err != nil {
+					gotErrs++
+					continue
+				}
+				gotAgents = append(gotAgents, agent)
+			}
+			if !slices.Equal(gotAgents, tt.wantAgents) {
+				t.Errorf("agents = %v, want %v", gotAgents, tt.wantAgents)
+			}
+			if gotErrs != tt.wantErrs {
+				t.Errorf("errors = %d, want %d", gotErrs, tt.wantErrs)
+			}
+		})
+	}
+}
+
+func TestSetupCmd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub scripts require POSIX")
+	}
+
+	binDir := t.TempDir()
+	writeStub := func(name, script string) {
+		t.Helper()
+		p := filepath.Join(binDir, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeStub("claude", "exit 0")
+	writeStub("codex", "echo 'boom' >&2; exit 1")
+	t.Setenv("PATH", binDir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("YUTU_CREDENTIAL", "")
+	t.Setenv("YUTU_TOKEN", "")
+	t.Chdir(t.TempDir())
+
+	t.Run("mixed success, failure, missing binary, and unsupported agent", func(t *testing.T) {
+		c := newSetupCmd()
+		var outBuf, errBuf bytes.Buffer
+		c.SetOut(&outBuf)
+		c.SetErr(&errBuf)
+		c.SetArgs([]string{"-a", "claude,codex,pi,bogus"})
+
+		err := c.Execute()
+		if err == nil {
+			t.Fatal("Execute() error = nil, want aggregated errors")
+		}
+		out := outBuf.String()
+		for _, want := range []string{"Setup claude... Done", "Setup codex... Failed: boom", "Setup pi... Failed: not found on PATH"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("stdout missing %q:\n%s", want, out)
+			}
+		}
+		if !strings.Contains(errBuf.String(), `unsupported Agent "bogus"`) {
+			t.Errorf("stderr = %q, want unsupported Agent error", errBuf.String())
+		}
+	})
 }

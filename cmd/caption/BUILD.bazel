@@ -27,7 +27,10 @@ go_library(
 
 go_test(
     name = "caption_test",
-    srcs = ["insert_test.go"],
+    srcs = [
+        "insert_test.go",
+        "update_test.go",
+    ],
     embed = [":caption"],
     deps = ["@com_github_spf13_cobra//:cobra"],
 )

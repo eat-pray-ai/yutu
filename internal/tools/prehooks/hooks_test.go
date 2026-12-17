@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -15,7 +17,7 @@ import (
 
 func runGit(t *testing.T, dir string, args ...string) {
 	t.Helper()
-	cmd := exec.Command("git", args...)
+	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(
 		os.Environ(),
@@ -32,11 +34,20 @@ func runGit(t *testing.T, dir string, args ...string) {
 func initTestRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
-
 	runGit(t, dir, "init", "-b", "main")
-	runGit(t, dir, "config", "user.name", "Test")
-	runGit(t, dir, "config", "user.email", "test@example.com")
 	return dir
+}
+
+func mustWrite(t *testing.T, dir, rel, content string) string {
+	t.Helper()
+	full := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return full
 }
 
 func newTestRunner(dir string) (*runner, *bytes.Buffer) {
@@ -58,7 +69,6 @@ func TestIsGitmoji(t *testing.T) {
 		want bool
 	}{
 		{"sparkles", ":sparkles: Add new playlist tool", true},
-		{"bug", ":bug: Fix token verifier scope check", true},
 		{"multiple spaces", ":rocket:   Multiple spaces", true},
 		{"digits", ":100: Full coverage", true},
 		{"underscores", ":white_check_mark: Add tests", true},
@@ -70,13 +80,11 @@ func TestIsGitmoji(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				if got := isGitmoji(tt.msg); got != tt.want {
-					t.Errorf("isGitmoji(%q) = %v, want %v", tt.msg, got, tt.want)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isGitmoji(tt.msg); got != tt.want {
+				t.Errorf("isGitmoji(%q) = %v, want %v", tt.msg, got, tt.want)
+			}
+		})
 	}
 }
 
@@ -106,13 +114,11 @@ Body line here.
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				if got := parseCommitSubject(tt.content); got != tt.want {
-					t.Errorf("parseCommitSubject() = %q, want %q", got, tt.want)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseCommitSubject(tt.content); got != tt.want {
+				t.Errorf("parseCommitSubject() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -123,30 +129,20 @@ func TestParseGoWorkVersion(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{
-			name:    "valid go.work",
-			content: "go 1.27.4\n\nuse .\n",
-			want:    "1.27.4",
-		},
-		{
-			name:    "missing go directive",
-			content: "use .\n",
-			wantErr: true,
-		},
+		{name: "valid go.work", content: "go 1.27.4\n\nuse .\n", want: "1.27.4"},
+		{name: "missing go directive", content: "use .\n", wantErr: true},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				got, err := parseGoWorkVersion(tt.content)
-				if (err != nil) != tt.wantErr {
-					t.Fatalf("parseGoWorkVersion() error = %v, wantErr %v", err, tt.wantErr)
-				}
-				if got != tt.want {
-					t.Errorf("parseGoWorkVersion() = %q, want %q", got, tt.want)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseGoWorkVersion(tt.content)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("parseGoWorkVersion() error = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got != tt.want {
+				t.Errorf("parseGoWorkVersion() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -178,13 +174,11 @@ func TestParseTagFromRefs(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				if got := parseTagFromRefs(strings.NewReader(tt.input)); got != tt.want {
-					t.Errorf("parseTagFromRefs() = %q, want %q", got, tt.want)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseTagFromRefs(strings.NewReader(tt.input)); got != tt.want {
+				t.Errorf("parseTagFromRefs() = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
@@ -203,114 +197,164 @@ func TestSemVerTag(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				if got := reSemVerTag.MatchString(tt.tag); got != tt.want {
-					t.Errorf("reSemVerTag.MatchString(%q) = %v, want %v", tt.tag, got, tt.want)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			if got := reSemVerTag.MatchString(tt.tag); got != tt.want {
+				t.Errorf("reSemVerTag.MatchString(%q) = %v, want %v", tt.tag, got, tt.want)
+			}
+		})
 	}
 }
 
-func TestCommitMsg(t *testing.T) {
-	dir := initTestRepo(t)
-	msgFile := filepath.Join(dir, "COMMIT_EDITMSG")
-	if err := os.WriteFile(msgFile, []byte("# comment\n\n:bug: Fix issue\n"), 0o644); err != nil {
-		t.Fatal(err)
+func TestMatchesAny(t *testing.T) {
+	re := regexp.MustCompile(`\.go$`)
+	if !matchesAny([]string{"README.md", "pkg/video/video.go"}, re) {
+		t.Error("matchesAny() = false, want true")
 	}
+	if matchesAny([]string{"README.md", "docs/HOW_TO_TEST.md"}, re) {
+		t.Error("matchesAny() = true, want false")
+	}
+}
+
+func TestRunner_SyncGoWorkVersion(t *testing.T) {
+	dir := initTestRepo(t)
+	mustWrite(t, dir, "go.work", "go 1.24.0\n\nuse .\n")
+	mustWrite(t, dir, "go.mod", "module example.com/test\n\ngo 1.24.0\n")
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", ":tada: init")
+
+	r, _ := newTestRunner(dir)
+	t.Run("in sync", func(t *testing.T) {
+		if err := r.syncGoWorkVersion(); err != nil {
+			t.Fatalf("syncGoWorkVersion() unexpected error: %v", err)
+		}
+	})
+
+	t.Run("out of sync", func(t *testing.T) {
+		mustWrite(t, dir, "go.work", "go 1.25.0\n\nuse .\n")
+		if err := r.syncGoWorkVersion(); err == nil || !strings.Contains(err.Error(), "out of sync") {
+			t.Fatalf("syncGoWorkVersion() error = %v, want out of sync error", err)
+		}
+	})
+}
+
+func TestRunner_ApplyLicenseHeaders(t *testing.T) {
+	t.Run("skips when addlicense not in PATH", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		r, buf := newTestRunner(t.TempDir())
+		if err := r.applyLicenseHeaders([]string{"a.go"}); err != nil {
+			t.Fatalf("applyLicenseHeaders() error = %v", err)
+		}
+		if !strings.Contains(buf.String(), "skipping license header check") {
+			t.Errorf("output = %q, want skip warning", buf.String())
+		}
+	})
+
+	t.Run("runs addlicense on non-excluded existing files", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("shell stub requires POSIX")
+		}
+		binDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(binDir, "addlicense"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", binDir)
+
+		dir := t.TempDir()
+		mustWrite(t, dir, "foo.go", "package main\n")
+		r, _ := newTestRunner(dir)
+		if err := r.applyLicenseHeaders([]string{"foo.go", "BUILD.bazel", "missing.go"}); err != nil {
+			t.Fatalf("applyLicenseHeaders() error = %v", err)
+		}
+		if err := r.applyLicenseHeaders([]string{"BUILD.bazel"}); err != nil {
+			t.Fatalf("applyLicenseHeaders(excluded only) error = %v", err)
+		}
+	})
+}
+
+func TestRunner_CommitMsg(t *testing.T) {
+	dir := initTestRepo(t)
+	msgFile := mustWrite(t, dir, "COMMIT_EDITMSG", "# comment\n\n:bug: Fix issue\n")
 
 	tests := []struct {
-		name        string
-		input       string
-		wantErr     bool
-		wantOutSub  string
+		name       string
+		input      string
+		wantErr    bool
+		wantOutSub string
 	}{
-		{
-			name:  "valid inline message",
-			input: ":sparkles: Valid commit",
-		},
-		{
-			name:       "invalid inline message",
-			input:      "Invalid commit",
-			wantErr:    true,
-			wantOutSub: "Invalid commit message",
-		},
-		{
-			name:  "valid message from file",
-			input: msgFile,
-		},
+		{name: "valid inline message", input: ":sparkles: Valid commit"},
+		{name: "invalid inline message", input: "Invalid commit", wantErr: true, wantOutSub: "Invalid commit message"},
+		{name: "valid message from file", input: msgFile},
+		{name: "empty message without commits", input: "", wantErr: true},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				r, buf := newTestRunner(dir)
-				err := r.commitMsg(tt.input)
-				if (err != nil) != tt.wantErr {
-					t.Fatalf("commitMsg(%q) error = %v, wantErr %v\n%s", tt.input, err, tt.wantErr, buf.String())
-				}
-				if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
-					t.Errorf("commitMsg(%q) output = %q, want substring %q", tt.input, buf.String(), tt.wantOutSub)
-				}
-			},
-		)
+		t.Run(tt.name, func(t *testing.T) {
+			r, buf := newTestRunner(dir)
+			err := r.commitMsg(tt.input)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("commitMsg(%q) error = %v, wantErr %v\n%s", tt.input, err, tt.wantErr, buf.String())
+			}
+			if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
+				t.Errorf("commitMsg(%q) output = %q, want substring %q", tt.input, buf.String(), tt.wantOutSub)
+			}
+		})
 	}
+
+	t.Run("reads HEAD commit when input is empty", func(t *testing.T) {
+		mustWrite(t, dir, "a.txt", "hi\n")
+		runGit(t, dir, "add", "a.txt")
+		runGit(t, dir, "commit", "-m", ":sparkles: From HEAD")
+
+		r, _ := newTestRunner(dir)
+		if err := r.commitMsg(""); err != nil {
+			t.Fatalf("commitMsg(\"\") error = %v", err)
+		}
+	})
 }
 
-func TestPreCommitSensitiveFile(t *testing.T) {
-	dir := initTestRepo(t)
-	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=1\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	runGit(t, dir, "add", ".env")
+func TestRunner_PreCommit(t *testing.T) {
+	t.Run("rejects staged sensitive file", func(t *testing.T) {
+		dir := initTestRepo(t)
+		mustWrite(t, dir, ".env", "SECRET=1\n")
+		runGit(t, dir, "add", ".env")
 
-	r, _ := newTestRunner(dir)
-	err := r.preCommit()
-	if err == nil || !strings.Contains(err.Error(), ".env") {
-		t.Fatalf("preCommit() expected sensitive file error for .env, got: %v", err)
-	}
+		r, _ := newTestRunner(dir)
+		if err := r.preCommit(); err == nil || !strings.Contains(err.Error(), ".env") {
+			t.Fatalf("preCommit() expected sensitive file error for .env, got: %v", err)
+		}
+	})
 }
 
-func TestVerifyResourceRegistration(t *testing.T) {
+func TestRunner_VerifyResourceRegistration(t *testing.T) {
 	dir := t.TempDir()
-	mustWrite := func(rel, content string) {
-		t.Helper()
-		full := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+	for _, sub := range []string{"pkg/video", "pkg/common"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-
-	if err := os.MkdirAll(filepath.Join(dir, "pkg", "video"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "pkg", "common"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	mustWrite("cmd/resources/resources.go", `import _ "github.com/eat-pray-ai/yutu/cmd/video"`)
+	mustWrite(t, dir, "cmd/resources/resources.go", `import _ "github.com/eat-pray-ai/yutu/cmd/video"`)
 	for _, consumer := range resourceConsumers {
-		mustWrite(consumer, `import _ "github.com/eat-pray-ai/yutu/cmd/resources"`)
+		mustWrite(t, dir, consumer, `import _ "github.com/eat-pray-ai/yutu/cmd/resources"`)
 	}
 
 	r, _ := newTestRunner(dir)
-	if err := r.verifyResourceRegistration(); err != nil {
-		t.Fatalf("verifyResourceRegistration() unexpected error: %v", err)
-	}
+	t.Run("all resources registered", func(t *testing.T) {
+		if err := r.verifyResourceRegistration(); err != nil {
+			t.Fatalf("verifyResourceRegistration() unexpected error: %v", err)
+		}
+	})
 
-	if err := os.MkdirAll(filepath.Join(dir, "pkg", "playlist"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	err := r.verifyResourceRegistration()
-	if err == nil || !strings.Contains(err.Error(), "playlist") {
-		t.Fatalf("verifyResourceRegistration() expected missing playlist error, got: %v", err)
-	}
+	t.Run("detects unregistered resource", func(t *testing.T) {
+		if err := os.MkdirAll(filepath.Join(dir, "pkg", "playlist"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.verifyResourceRegistration(); err == nil || !strings.Contains(err.Error(), "playlist") {
+			t.Fatalf("verifyResourceRegistration() expected missing playlist error, got: %v", err)
+		}
+	})
 }
 
-func TestInstallHooks(t *testing.T) {
+func TestRunner_InstallHooks(t *testing.T) {
 	dir := initTestRepo(t)
 	r, buf := newTestRunner(dir)
 
@@ -337,30 +381,41 @@ func TestInstallHooks(t *testing.T) {
 	}
 }
 
-func TestPrePushTagValidation(t *testing.T) {
+func TestRunner_PrePushTag(t *testing.T) {
 	dir := initTestRepo(t)
 	r, _ := newTestRunner(dir)
 
-	if err := r.prePushTag("bad-tag", ""); err == nil || !strings.Contains(err.Error(), "SemVer") {
-		t.Fatalf("prePushTag(bad-tag) expected SemVer error, got: %v", err)
-	}
-
-	// Create clean commit with all required docs.
-	for _, doc := range docFiles {
-		full := filepath.Join(dir, doc)
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
+	t.Run("rejects invalid SemVer tag", func(t *testing.T) {
+		if err := r.prePushTag("bad-tag", ""); err == nil || !strings.Contains(err.Error(), "SemVer") {
+			t.Fatalf("prePushTag(bad-tag) expected SemVer error, got: %v", err)
 		}
-		if err := os.WriteFile(full, []byte("ok\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	runGit(t, dir, "add", ".")
-	runGit(t, dir, "commit", "-m", ":tada: Initial commit")
+	})
 
-	if err := r.prePushTag("v1.0.0", ":bookmark: v1.0.0"); err != nil {
-		t.Fatalf("prePushTag(v1.0.0) unexpected error: %v", err)
-	}
+	t.Run("rejects dirty working tree", func(t *testing.T) {
+		mustWrite(t, dir, "dirty.txt", "untracked\n")
+		t.Cleanup(func() { _ = os.Remove(filepath.Join(dir, "dirty.txt")) })
+		if err := r.prePushTag("v1.0.0", ":bookmark: v1.0.0"); err == nil {
+			t.Fatal("prePushTag() expected error on dirty working tree, got nil")
+		}
+	})
+
+	t.Run("rejects missing required docs", func(t *testing.T) {
+		if err := r.prePushTag("v1.0.0", ":bookmark: v1.0.0"); err == nil {
+			t.Fatal("prePushTag() expected error on missing docs, got nil")
+		}
+	})
+
+	t.Run("accepts clean repo with required docs", func(t *testing.T) {
+		for _, doc := range docFiles {
+			mustWrite(t, dir, doc, "ok\n")
+		}
+		runGit(t, dir, "add", ".")
+		runGit(t, dir, "commit", "-m", ":tada: Initial commit")
+
+		if err := r.prePushTag("v1.0.0", ":bookmark: v1.0.0"); err != nil {
+			t.Fatalf("prePushTag(v1.0.0) unexpected error: %v", err)
+		}
+	})
 }
 
 func TestRootCmd(t *testing.T) {
@@ -370,38 +425,28 @@ func TestRootCmd(t *testing.T) {
 		wantErrSub string
 		wantOutSub string
 	}{
-		{
-			name:       "help command",
-			args:       []string{"help"},
-			wantOutSub: "Tiered Git pre-hooks",
-		},
-		{
-			name:       "unknown command",
-			args:       []string{"unknown-hook"},
-			wantErrSub: "unknown command",
-		},
+		{name: "help command", args: []string{"help"}, wantOutSub: "Tiered Git pre-hooks"},
+		{name: "unknown command", args: []string{"unknown-hook"}, wantErrSub: "unknown command"},
 	}
 
 	for _, tt := range tests {
-		t.Run(
-			tt.name, func(t *testing.T) {
-				r, buf := newTestRunner(t.TempDir())
-				cmd := newRootCmd(r)
-				cmd.SetArgs(tt.args)
-				err := cmd.Execute()
-				if tt.wantErrSub != "" {
-					if err == nil || !strings.Contains(err.Error(), tt.wantErrSub) {
-						t.Fatalf("Execute(%v) error = %v, want substring %q", tt.args, err, tt.wantErrSub)
-					}
-					return
+		t.Run(tt.name, func(t *testing.T) {
+			r, buf := newTestRunner(t.TempDir())
+			cmd := newRootCmd(r)
+			cmd.SetArgs(tt.args)
+			err := cmd.Execute()
+			if tt.wantErrSub != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErrSub) {
+					t.Fatalf("Execute(%v) error = %v, want substring %q", tt.args, err, tt.wantErrSub)
 				}
-				if err != nil {
-					t.Fatalf("Execute(%v) unexpected error: %v", tt.args, err)
-				}
-				if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
-					t.Errorf("Execute(%v) output = %q, want substring %q", tt.args, buf.String(), tt.wantOutSub)
-				}
-			},
-		)
+				return
+			}
+			if err != nil {
+				t.Fatalf("Execute(%v) unexpected error: %v", tt.args, err)
+			}
+			if tt.wantOutSub != "" && !strings.Contains(buf.String(), tt.wantOutSub) {
+				t.Errorf("Execute(%v) output = %q, want substring %q", tt.args, buf.String(), tt.wantOutSub)
+			}
+		})
 	}
 }
