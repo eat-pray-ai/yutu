@@ -36,7 +36,7 @@ These conventions apply across the entire codebase (`pkg/`, `cmd/`, and `interna
   - Functions: `Test<Func>` (e.g., `TestPrintJSON`, `TestOpenFile`).
   - Constructors: `TestNew<Type>` (e.g., `TestNewChannel`, `TestNewY2BService`).
   - Methods: `Test<Type>_<Method>` (e.g., `TestChannel_Get`, `TestUpdateOpts_Build`, `TestSvc_GetTokenFromWeb`).
-  - Focused regression or specialized tests: `Test<Type>_<Method>_<Behavior>` (e.g., `TestVideo_Get_Pagination`, `TestSubscription_Delete_DoesNotReturnEarly`).
+  - Focused regression or specialized tests: `Test<Type>_<Method>_<Behavior>` (e.g., `TestInsert_DoesNotOfferTrackFields`, `TestInstance_Close_Nil`).
 
 ### 1.2. Table-Driven Tests & Subtests
 Prefer table-driven tests with `t.Run` whenever testing multiple inputs, modes, or error paths for the same function or method:
@@ -80,7 +80,7 @@ func TestParseGoWorkVersion(t *testing.T) {
 
 ### 1.3. Isolation, Cleanup & Hermeticity
 - **Context**: Use `t.Context()` instead of `context.Background()` or `context.TODO()`.
-- **Temp files & working dir**: Use `t.TempDir()` and `t.Chdir(...)`. Avoid creating temporary test files directly in the repository directory; when code reads through `pkg.Root`, open `t.TempDir()` with `os.OpenRoot` and restore `pkg.Root` in `t.Cleanup`.
+- **Temp files & working dir**: Use `t.TempDir()` and `t.Chdir(...)`. Avoid creating temporary test files directly in the repository directory; when code reads through `pkg.Root`, use `common.UseTempRoot(t)` (or open `t.TempDir()` with `os.OpenRoot` and restore `pkg.Root` in `t.Cleanup` in packages that cannot import `pkg/common`).
 - **Environment variables**: Use `t.Setenv(key, val)`. When a test needs a variable to be completely unset for `os.LookupEnv`, register restoration first with `t.Setenv(key, "")` and then call `_ = os.Unsetenv(key)`.
 - **Global state & resources**: Use `t.Cleanup(...)` rather than `defer` when restoring package-level globals (such as `pkg.Root`, `pkg.RootDir`, `utils.IsInteractive`, `common.DefaultServiceProvider`, or Cobra flags) and closing shared handles.
 - **Helpers**: Extract repeated setup boilerplate into small local helpers marked with `t.Helper()`.
@@ -98,38 +98,44 @@ func TestParseGoWorkVersion(t *testing.T) {
 
 ## 2. Testing Resource Constructors (`New<Resource>`)
 
-Resource packages under `pkg/<resource>` use the Functional Options pattern. Constructor tests must ensure that all options are applied correctly and edge cases are handled.
+Resource packages under `pkg/<resource>` use the Functional Options pattern. Constructor tests should verify option wiring and resource-specific branching without repeating generic `pkg/common` coverage or no-op cases.
 
-**Required Test Cases:**
+**Recommended Test Cases:**
 - `with all options`: Verify every field is set correctly.
 - `with no options`: Verify defaults.
-- `with nil/false boolean options`: Ensure nil pointers and false values are handled distinctively (when the resource has `*bool` options).
-- `with zero/negative max results`: Verify boundary logic (`0` -> `math.MaxInt64`, `<0` -> `1`) when the resource supports `WithMaxResults`.
-- `with empty string values`: Ensure empty strings don't crash or set incorrect defaults if not intended.
+- `nil boolean option(s) do not overwrite`: When a resource has `*bool` options with `if x != nil` guards, pass `new(false)` followed by `nil` to confirm `nil` leaves the value intact (and `false` is preserved).
+- Resource-specific option guards or transformations, only when the option itself contains branching logic.
+
+Do **not** repeat `WithMaxResults(0)` / `WithMaxResults(-1)` boundary tests (covered once by `pkg/common.TestWithMaxResults`), empty-string no-op cases, or redundant partial-option subsets.
 
 **Example Structure:**
 ```go
 func TestNewChannel(t *testing.T) {
-    type args struct {
-        opts []Option
-    }
     tests := []struct {
         name string
-        args args
-        want IChannel[youtube.Channel]
+        opts []Option
+        want *Channel
     }{
         {
             name: "with all options",
-            args: args{opts: []Option{WithTitle("Test"), WithMine(new(true)), ...}},
+            opts: []Option{WithTitle("Test"), WithMine(new(true)), ...},
             want: &Channel{Title: "Test", Mine: new(true), ...},
         },
-        // ... other cases
+        {
+            name: "with no options",
+            want: &Channel{},
+        },
+        {
+            name: "nil boolean options do not overwrite",
+            opts: []Option{WithMine(new(false)), WithMine(nil)},
+            want: &Channel{Mine: new(false)},
+        },
     }
 
     for _, tt := range tests {
         t.Run(tt.name, func(t *testing.T) {
-            if got := NewChannel(tt.args.opts...); !reflect.DeepEqual(got, tt.want) {
-                t.Errorf("%s\nNewChannel() = %v\nwant %v", tt.name, got, tt.want)
+            if got := NewChannel(tt.opts...); !reflect.DeepEqual(got, tt.want) {
+                t.Errorf("NewChannel() = %v, want %v", got, tt.want)
             }
         })
     }
@@ -178,30 +184,9 @@ Prefer `common.NewTestService` over directly calling `httptest.NewServer` or `ht
 
 ### 3.3. Pagination
 
-For `Get` methods that support pagination, prefer `common.PaginationHandler` when the default mock item shape is enough.
+Generic pagination behavior (`pageToken` chaining, `MaxResults` capping, partial results on error) is tested once in `pkg/common/common_test.go` (`TestPaginate`). Resource `Get` tests that delegate to `common.Paginate` do not need to duplicate multi-page pagination tests — focus them on verifying resource-specific query parameters, filters, and API error handling.
 
-```go
-svc := common.NewTestService(t, common.PaginationHandler("video"))
-resource := NewVideo(WithService(svc), WithMaxResults(22))
-
-got, err := resource.Get()
-```
-
-When the resource needs a custom item shape, pass a formatter function:
-
-```go
-svc := common.NewTestService(
-    t,
-    common.PaginationHandler("comment", func(prefix string, i int) string {
-        return fmt.Sprintf(
-            `{"id":"%s-%d","snippet":{"textDisplay":"Comment %d"}}`,
-            prefix, i, i,
-        )
-    }),
-)
-```
-
-If the pagination behavior itself is under test, write an explicit handler that checks `pageToken`.
+Only write an explicit `pageToken` handler in a resource package when that resource implements custom pagination logic (or when testing resource-specific partial-result handling).
 
 ```go
 func(w http.ResponseWriter, r *http.Request) {
@@ -261,20 +246,7 @@ Keep checks around operation errors when they control flow. For example, if an A
 
 ## 4. Testing Output Formats
 
-For `List` methods, verify that all supported output formats (JSON, YAML, Table) work without error and write to the buffer.
-
-```go
-tests := []struct {
-    name   string
-    output string // "json", "yaml", "table"
-}{
-    {"list json", "json"},
-    {"list yaml", "yaml"},
-    {"list table", "table"},
-}
-```
-
-Most resource packages can use `common.RunListTest` for the standard JSON/YAML/table matrix:
+For `List` methods, use `common.RunListTest` to verify the standard JSON/YAML/table output matrix:
 
 ```go
 func TestVideo_List(t *testing.T) {
@@ -289,13 +261,14 @@ func TestVideo_List(t *testing.T) {
 }
 ```
 
-When testing writer failures, use a small local writer stub and assert the returned error:
+For mutation methods (`Insert`, `Update`, etc.) that delegate formatting to `common.PrintResult`, do not repeat `json`/`yaml`/`silent` output loops in every resource test — those branches are covered in `pkg/common/common_test.go`. Test the resource's default output path and its request/error behavior instead.
+
+When testing writer failures, use `common.ErrWriter{}` (or `common.ErrWriter{Err: wantErr}`) and assert the returned error:
 
 ```go
-type errWriter struct{}
-
-func (errWriter) Write([]byte) (int, error) {
-    return 0, errors.New("write failed")
+err := resource.List(common.ErrWriter{Err: wantErr})
+if !errors.Is(err, wantErr) {
+    t.Errorf("List() error = %v, want %v", err, wantErr)
 }
 ```
 
