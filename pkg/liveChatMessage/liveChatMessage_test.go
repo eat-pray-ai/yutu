@@ -174,11 +174,11 @@ func TestLiveChatMessage_Insert(t *testing.T) {
 
 func TestLiveChatMessage_Delete(t *testing.T) {
 	tests := []struct {
-		name        string
-		ids         []string
-		failID      string
-		wantErrSub  string
-		wantOutSub  string
+		name       string
+		ids        []string
+		failID     string
+		wantErrSub string
+		wantOutSub string
 	}{
 		{
 			name:       "single message",

@@ -28,11 +28,11 @@ import (
 )
 
 const (
-	createSvcFailed  = "create YouTube service"
-	parseUrlFailed   = "parse redirect URL"
-	stateMatchFailed = "state doesn't match, possible CSRF attack"
-	readPromptFailed = "read prompt"
-	exchangeFailed   = "exchange token"
+	createSvcFailed   = "create YouTube service"
+	parseUrlFailed    = "parse redirect URL"
+	stateMatchFailed  = "state doesn't match, possible CSRF attack"
+	readPromptFailed  = "read prompt"
+	exchangeFailed    = "exchange token"
 	listenFailed      = "start web server"
 	saveClientFailed  = "save client secret"
 	saveTokenFailed   = "save token"
