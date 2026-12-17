@@ -18,4 +18,4 @@ CLI command definitions and MCP tool bindings.
 
 ## Subcommands
 
-Each subdirectory corresponds to a YouTube API resource (e.g. `video/`, `channel/`, `playlist/`) or tool subcommand (`agent/`). All follow the same pattern — see [Wiring](#wiring) above.
+Each subdirectory corresponds to a YouTube API resource (e.g. `video/`, `channel/`, `playlist/`), a tool subcommand (`agent/`, `auth/`), or the resource import registry (`resources/`). Top-level `mcp.go` defines `yutu mcp` and `yutu mcp setup`. All resource subcommands follow the same pattern — see [Wiring](#wiring) above.

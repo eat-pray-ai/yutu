@@ -10,4 +10,4 @@ Internal tools and private packages. Not importable by external code.
 | `tools/cmdtestgen/` | Command test script generator                         |
 | `tools/prehooks/`   | Tiered Git pre-hooks (pre-commit, commit-msg, pre-push) |
 
-Each tool is a standalone `main.go` with its own `BUILD.bazel` (auto-generated — do NOT edit manually).
+Each tool is a standalone `package main` with its own `BUILD.bazel` (auto-generated — do NOT edit manually). `prehooks` is also registered in `go.mod` as a Go `tool` (`go tool prehooks`).

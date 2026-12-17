@@ -7,6 +7,7 @@ Go CLI + MCP server + Agent for YouTube.
 - **Build**: `go build -o yutu .` or `bazel build //...`
 - **Test**: `go test ./...` or `bazel test //...`
 - **Smoke Tests**: `./scripts/command-test.sh`
+- **Git Pre-hooks**: `go tool prehooks install` (or `go tool prehooks pre-commit`)
 - **Entry Point**: `main.go`
 
 ## Directory Index
@@ -29,10 +30,11 @@ Go CLI + MCP server + Agent for YouTube.
 
 ## Conventions
 
-- **Secrets**: `client_secret.json` and `youtube.token.json` in root (standard for this project).
+- **Secrets**: `client_secret.json` and `youtube.token.json` default to `~/.config/yutu/` (or `$XDG_CONFIG_HOME/yutu/`), encrypted at rest with AES-256-GCM (OS keyring with key-file fallback), falling back to CWD for legacy setups. Override via `YUTU_CREDENTIAL` / `YUTU_TOKEN` or manage with `yutu auth login|status|logout`.
 - **Build System**: Bazel is primary, standard Go tools also work.
 - **BUILD.bazel files are auto-generated** — do NOT create or edit them manually. Run `bazel run //:gazelle` to regenerate.
 - After changing dependencies: `bazel run @rules_go//go -- mod tidy -v && bazel mod tidy`.
+- **Keep `AGENTS.md` in sync**: Whenever you change directory layout, conventions, commands, scripts, tools, or shared helpers, update the root `AGENTS.md` and any affected subdirectory `AGENTS.md` in the same change.
 - See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list of useful build/test/release commands.
 
 ## Adding a New YouTube Resource

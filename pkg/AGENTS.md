@@ -11,18 +11,18 @@ Core domain logic and shared infrastructure.
 ## Testing
 
 - Table-driven tests.
-- Real `youtube.Service` with `httptest.NewServer`.
-- Global state (envs) carefully managed/restored.
+- Real `youtube.Service` via `common.NewTestService` (backed by `httptest.NewTestServer`), plus `common.RunListTest`, `common.UseTempRoot`, and `common.ErrWriter`.
+- Global state and env vars isolated with `t.TempDir()`, `t.Chdir()`, `t.Setenv()`, and `t.Cleanup()`.
 - See [docs/HOW_TO_TEST.md](../docs/HOW_TO_TEST.md) for details.
 
 ## Packages
 
-| Package | Description |
-|---------|-------------|
-| `agent/` | Miffy AI Agent service and embedded skills |
-| `auth/` | Authentication service |
-| `common/` | Shared types |
-| `utils/` | Generic helpers |
+| Package   | Description                                                                   |
+| --------- | ----------------------------------------------------------------------------- |
+| `agent/`  | Miffy AI Agent service and embedded skills                                    |
+| `auth/`   | OAuth2/PKCE authentication, token verification, status, and logout            |
+| `common/` | Shared types, pagination/output formatting, and HTTP/FS test helpers          |
+| `utils/`  | Generic helpers, credential resolution, atomic writes, and AES-256-GCM crypto |
 
 ### Resource Packages
 
