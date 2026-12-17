@@ -12,10 +12,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetSearch = errors.New("failed to get search")
-)
-
 type Search struct {
 	common.Fields
 	ChannelType               string   `yaml:"channel_type" json:"channel_type,omitempty"`
@@ -152,7 +148,7 @@ func (s *Search) Get() ([]*youtube.SearchResult, error) {
 		&s.Fields, call,
 		func(r *youtube.SearchListResponse) ([]*youtube.SearchResult, string) {
 			return r.Items, r.NextPageToken
-		}, errGetSearch,
+		}, "get search",
 	)
 }
 

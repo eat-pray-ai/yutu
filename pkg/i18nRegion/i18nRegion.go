@@ -4,16 +4,12 @@
 package i18nRegion
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetI18nRegion = errors.New("failed to get i18n region")
 )
 
 type I18nRegion struct {
@@ -46,7 +42,7 @@ func (i *I18nRegion) Get() ([]*youtube.I18nRegion, error) {
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetI18nRegion, err)
+		return nil, fmt.Errorf("get i18n region: %w", err)
 	}
 
 	return res.Items, nil

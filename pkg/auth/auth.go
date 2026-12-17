@@ -28,16 +28,16 @@ import (
 )
 
 const (
-	createSvcFailed  = "failed to create YouTube service"
-	parseUrlFailed   = "failed to parse redirect URL"
+	createSvcFailed  = "create YouTube service"
+	parseUrlFailed   = "parse redirect URL"
 	stateMatchFailed = "state doesn't match, possible CSRF attack"
-	readPromptFailed = "failed to read prompt"
-	exchangeFailed   = "failed to exchange token"
-	listenFailed     = "failed to start web server"
-	saveCredFailed   = "failed to save client secret"
-	saveTokenFailed  = "failed to save token"
-	parseTokenFailed = "failed to parse token"
-	parseCredFailed  = "failed to parse client secret"
+	readPromptFailed = "read prompt"
+	exchangeFailed   = "exchange token"
+	listenFailed     = "start web server"
+	saveCredFailed   = "save client secret"
+	saveTokenFailed  = "save token"
+	parseTokenFailed = "parse token"
+	parseCredFailed  = "parse client secret"
 	authTimeout      = "authorization timed out after %s"
 
 	browserOpenedHint = "Your browser has been opened to an authorization URL. yutu will resume once authorization has been provided.\n%s\n"
@@ -171,7 +171,10 @@ func (s *svc) refreshClient() (*http.Client, error) {
 	}
 	if newToken == nil {
 		if !s.interactive {
-			return nil, errors.Join(ErrAuthRequired, err)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", ErrAuthRequired, err)
+			}
+			return nil, ErrAuthRequired
 		}
 		newToken, err = s.newToken()
 		if err != nil {
@@ -493,18 +496,18 @@ func (s *svc) revokeToken(tok string) error {
 		strings.NewReader(form.Encode()),
 	)
 	if err != nil {
-		return fmt.Errorf("token revocation failed: %w", err)
+		return fmt.Errorf("create revoke request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := oauth2.NewClient(s.ctx, nil).Do(req)
 	if err != nil {
-		return fmt.Errorf("token revocation failed: %w", err)
+		return fmt.Errorf("revoke token: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("token revocation failed: status %d", resp.StatusCode)
+		return fmt.Errorf("revoke token: status %d", resp.StatusCode)
 	}
 	return nil
 }

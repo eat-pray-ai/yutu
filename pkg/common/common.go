@@ -23,7 +23,12 @@ import (
 
 type ServiceProvider func(context.Context) (*youtube.Service, error)
 
-var DefaultServiceProvider ServiceProvider = defaultYouTubeService
+var (
+	// ErrNotFound is returned when an expected YouTube resource does not exist.
+	ErrNotFound = errors.New("not found")
+
+	DefaultServiceProvider ServiceProvider = defaultYouTubeService
+)
 
 func SetDefaultServiceProvider(provider ServiceProvider) {
 	if provider == nil {
@@ -79,13 +84,13 @@ func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 	if tokenInfo := sdkauth.TokenInfoFromContext(ctx); tokenInfo != nil {
 		rawToken, ok := tokenInfo.Extra["access_token"].(string)
 		if !ok || rawToken == "" {
-			return nil, fmt.Errorf("token info present but missing access_token")
+			return nil, errors.New("token info present but missing access_token")
 		}
 		ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: rawToken})
 		client := oauth2.NewClient(ctx, ts)
 		svc, err := youtube.NewService(ctx, option.WithHTTPClient(client))
 		if err != nil {
-			return nil, fmt.Errorf("failed to create YouTube service: %w", err)
+			return nil, fmt.Errorf("create YouTube service: %w", err)
 		}
 		return svc, nil
 	}
@@ -96,7 +101,7 @@ func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 		auth.WithToken("", pkg.Root.FS()),
 	).GetService()
 	if err != nil {
-		return nil, fmt.Errorf("failed to create YouTube service: %w", err)
+		return nil, fmt.Errorf("create YouTube service: %w", err)
 	}
 	return svc, nil
 }
@@ -216,7 +221,7 @@ type PagedLister[C any, R any] interface {
 func Paginate[C PagedLister[C, R], R any, T any](
 	f *Fields, call C,
 	extract func(*R) ([]*T, string),
-	errWrap error,
+	errMsg string,
 ) ([]*T, error) {
 	var items []*T
 	remaining := f.MaxResults
@@ -228,7 +233,7 @@ func Paginate[C PagedLister[C, R], R any, T any](
 		}
 		res, err := call.Do()
 		if err != nil {
-			return items, errors.Join(errWrap, err)
+			return items, fmt.Errorf("%s: %w", errMsg, err)
 		}
 		got, nextToken := extract(res)
 		remaining -= pkg.PerPage

@@ -4,16 +4,12 @@
 package videoCategory
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetVideoCategory = errors.New("failed to get video categoryId")
 )
 
 type VideoCategory struct {
@@ -53,7 +49,7 @@ func (vc *VideoCategory) Get() ([]*youtube.VideoCategory, error) {
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetVideoCategory, err)
+		return nil, fmt.Errorf("get video category: %w", err)
 	}
 
 	return res.Items, nil

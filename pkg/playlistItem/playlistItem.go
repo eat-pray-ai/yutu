@@ -13,13 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetPlaylistItem    = errors.New("failed to get playlist item")
-	errUpdatePlaylistItem = errors.New("failed to update playlist item")
-	errInsertPlaylistItem = errors.New("failed to insert playlist item")
-	errDeletePlaylistItem = errors.New("failed to delete playlist item")
-)
-
 type PlaylistItem struct {
 	common.Fields
 	Title       string  `yaml:"title" json:"title,omitempty"`
@@ -73,7 +66,7 @@ func (pi *PlaylistItem) Get() ([]*youtube.PlaylistItem, error) {
 		&pi.Fields, call,
 		func(r *youtube.PlaylistItemListResponse) ([]*youtube.PlaylistItem, string) {
 			return r.Items, r.NextPageToken
-		}, errGetPlaylistItem,
+		}, "get playlist item",
 	)
 }
 
@@ -159,7 +152,7 @@ func (pi *PlaylistItem) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertPlaylistItem, err)
+		return fmt.Errorf("insert playlist item: %w", err)
 	}
 
 	return common.PrintResult(
@@ -175,10 +168,10 @@ func (pi *PlaylistItem) Update(writer io.Writer) error {
 	playlistItems, err := pi.Get()
 
 	if err != nil {
-		return errors.Join(errUpdatePlaylistItem, err)
+		return fmt.Errorf("update playlist item: %w", err)
 	}
 	if len(playlistItems) == 0 {
-		return errGetPlaylistItem
+		return fmt.Errorf("playlist item: %w", common.ErrNotFound)
 	}
 
 	playlistItem := playlistItems[0]
@@ -201,7 +194,7 @@ func (pi *PlaylistItem) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdatePlaylistItem, err)
+		return fmt.Errorf("update playlist item: %w", err)
 	}
 
 	return common.PrintResult(
@@ -221,7 +214,7 @@ func (pi *PlaylistItem) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeletePlaylistItem, err)
+			errs = errors.Join(errs, fmt.Errorf("delete playlist item %s: %w", id, err))
 			continue
 		}
 

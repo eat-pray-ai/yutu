@@ -186,9 +186,7 @@ func TestGetService_Errors(t *testing.T) {
 	if err == nil {
 		t.Fatalf("GetService() error = nil, want non-nil")
 	}
-	if !strings.Contains(
-		err.Error(), parseCredFailed,
-	) && !strings.Contains(err.Error(), "failed to parse client secret") {
+	if !strings.Contains(err.Error(), parseCredFailed) {
 		t.Fatalf("GetService() error = %v, want contains %q", err, parseCredFailed)
 	}
 }

@@ -4,16 +4,12 @@
 package membershipsLevel
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetMembershipsLevel = errors.New("failed to get memberships level")
 )
 
 type MembershipsLevel struct {
@@ -42,7 +38,7 @@ func (m *MembershipsLevel) Get() ([]*youtube.MembershipsLevel, error) {
 	call := m.Service.MembershipsLevels.List(m.Parts)
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetMembershipsLevel, err)
+		return nil, fmt.Errorf("get memberships level: %w", err)
 	}
 
 	return res.Items, nil

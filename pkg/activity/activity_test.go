@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
@@ -374,8 +375,8 @@ func TestActivity_List_ReturnsFetchAndPrintErrors(t *testing.T) {
 	)
 
 	err := a.List(errWriter{})
-	if !errors.Is(err, errGetActivity) {
-		t.Errorf("Activity.List() error = %v, want %v", err, errGetActivity)
+	if err == nil || !strings.Contains(err.Error(), "get activity") {
+		t.Errorf("Activity.List() error = %v, want error containing %q", err, "get activity")
 	}
 	if !errors.Is(err, errWriteFailed) {
 		t.Errorf("Activity.List() error = %v, want write failed", err)

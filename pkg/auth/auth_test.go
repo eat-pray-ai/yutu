@@ -596,8 +596,8 @@ func TestSvc_GetCodeFromPrompt(t *testing.T) {
 		},
 		{
 			name:           "read error",
-			in:             iotest.ErrReader(fmt.Errorf("read error")),
-			wantErrContain: "failed to read prompt",
+			in:             iotest.ErrReader(errors.New("read error")),
+			wantErrContain: "read prompt",
 		},
 	}
 

@@ -13,16 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetLiveBroadcast            = errors.New("failed to get live broadcast")
-	errInsertLiveBroadcast         = errors.New("failed to insert live broadcast")
-	errUpdateLiveBroadcast         = errors.New("failed to update live broadcast")
-	errDeleteLiveBroadcast         = errors.New("failed to delete live broadcast")
-	errBindLiveBroadcast           = errors.New("failed to bind live broadcast")
-	errTransitionLiveBroadcast     = errors.New("failed to transition live broadcast")
-	errInsertCuepointLiveBroadcast = errors.New("failed to insert cuepoint")
-)
-
 type LiveBroadcast struct {
 	common.Fields
 	Title              string  `yaml:"title" json:"title,omitempty"`
@@ -92,7 +82,7 @@ func (b *LiveBroadcast) Get() ([]*youtube.LiveBroadcast, error) {
 		&b.Fields, call,
 		func(r *youtube.LiveBroadcastListResponse) ([]*youtube.LiveBroadcast, string) {
 			return r.Items, r.NextPageToken
-		}, errGetLiveBroadcast,
+		}, "get live broadcast",
 	)
 }
 
@@ -152,7 +142,7 @@ func (b *LiveBroadcast) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertLiveBroadcast, err)
+		return fmt.Errorf("insert live broadcast: %w", err)
 	}
 
 	return common.PrintResult(
@@ -167,10 +157,10 @@ func (b *LiveBroadcast) Update(writer io.Writer) error {
 	b.Parts = []string{"id", "snippet", "status"}
 	broadcasts, err := b.Get()
 	if err != nil {
-		return errors.Join(errUpdateLiveBroadcast, err)
+		return fmt.Errorf("update live broadcast: %w", err)
 	}
 	if len(broadcasts) == 0 {
-		return errGetLiveBroadcast
+		return fmt.Errorf("live broadcast: %w", common.ErrNotFound)
 	}
 
 	original := broadcasts[0]
@@ -216,7 +206,7 @@ func (b *LiveBroadcast) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateLiveBroadcast, err)
+		return fmt.Errorf("update live broadcast: %w", err)
 	}
 
 	return common.PrintResult(
@@ -239,7 +229,7 @@ func (b *LiveBroadcast) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteLiveBroadcast, err)
+			errs = errors.Join(errs, fmt.Errorf("delete live broadcast %s: %w", id, err))
 			continue
 		}
 
@@ -267,7 +257,7 @@ func (b *LiveBroadcast) Bind(writer io.Writer) (errs error) {
 
 		res, err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errBindLiveBroadcast, err)
+			errs = errors.Join(errs, fmt.Errorf("bind live broadcast %s: %w", id, err))
 			continue
 		}
 
@@ -296,7 +286,7 @@ func (b *LiveBroadcast) Transition(writer io.Writer) (errs error) {
 
 		res, err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errTransitionLiveBroadcast, err)
+			errs = errors.Join(errs, fmt.Errorf("transition live broadcast %s: %w", id, err))
 			continue
 		}
 
@@ -332,7 +322,7 @@ func (b *LiveBroadcast) InsertCuepoint(writer io.Writer) (errs error) {
 
 		res, err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errInsertCuepointLiveBroadcast, err)
+			errs = errors.Join(errs, fmt.Errorf("insert cuepoint for broadcast %s: %w", id, err))
 			continue
 		}
 

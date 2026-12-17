@@ -6,7 +6,6 @@ package liveBroadcast
 import (
 	"bytes"
 	"encoding/json/v2"
-	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -570,8 +569,8 @@ func TestLiveBroadcast_Delete_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := b.Delete(&buf)
-	if !errors.Is(err, errDeleteLiveBroadcast) {
-		t.Errorf("LiveBroadcast.Delete() error = %v, want %v", err, errDeleteLiveBroadcast)
+	if err == nil || !strings.Contains(err.Error(), "delete live broadcast") {
+		t.Errorf("LiveBroadcast.Delete() error = %v, want error containing %q", err, "delete live broadcast")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"broadcast-1", "broadcast-2"}) {
 		t.Errorf("LiveBroadcast.Delete() got IDs = %v, want [broadcast-1 broadcast-2]", gotIDs)
@@ -667,8 +666,8 @@ func TestLiveBroadcast_Bind_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := b.Bind(&buf)
-	if !errors.Is(err, errBindLiveBroadcast) {
-		t.Errorf("LiveBroadcast.Bind() error = %v, want %v", err, errBindLiveBroadcast)
+	if err == nil || !strings.Contains(err.Error(), "bind live broadcast") {
+		t.Errorf("LiveBroadcast.Bind() error = %v, want error containing %q", err, "bind live broadcast")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"broadcast-1", "broadcast-2"}) {
 		t.Errorf("LiveBroadcast.Bind() got IDs = %v, want [broadcast-1 broadcast-2]", gotIDs)
@@ -767,8 +766,8 @@ func TestLiveBroadcast_Transition_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := b.Transition(&buf)
-	if !errors.Is(err, errTransitionLiveBroadcast) {
-		t.Errorf("LiveBroadcast.Transition() error = %v, want %v", err, errTransitionLiveBroadcast)
+	if err == nil || !strings.Contains(err.Error(), "transition live broadcast") {
+		t.Errorf("LiveBroadcast.Transition() error = %v, want error containing %q", err, "transition live broadcast")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"broadcast-1", "broadcast-2"}) {
 		t.Errorf("LiveBroadcast.Transition() got IDs = %v, want [broadcast-1 broadcast-2]", gotIDs)
@@ -878,8 +877,8 @@ func TestLiveBroadcast_InsertCuepoint_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := b.InsertCuepoint(&buf)
-	if !errors.Is(err, errInsertCuepointLiveBroadcast) {
-		t.Errorf("LiveBroadcast.InsertCuepoint() error = %v, want %v", err, errInsertCuepointLiveBroadcast)
+	if err == nil || !strings.Contains(err.Error(), "insert cuepoint") {
+		t.Errorf("LiveBroadcast.InsertCuepoint() error = %v, want error containing %q", err, "insert cuepoint")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"broadcast-1", "broadcast-2"}) {
 		t.Errorf("LiveBroadcast.InsertCuepoint() got IDs = %v, want [broadcast-1 broadcast-2]", gotIDs)

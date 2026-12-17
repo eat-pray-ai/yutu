@@ -19,18 +19,8 @@ import (
 )
 
 var (
-	errGetVideo           = errors.New("failed to get video")
-	errInsertVideo        = errors.New("failed to insert video")
-	errUpdateVideo        = errors.New("failed to update video")
-	errSetThumbnail       = errors.New("failed to set video thumbnail")
-	errInsertPlaylistItem = errors.New("failed to add video to playlist")
-	errRating             = errors.New("failed to rate video")
-	errGetRating          = errors.New("failed to get rating")
-	errDeleteVideo        = errors.New("failed to delete video")
-	errReportAbuse        = errors.New("failed to report abuse")
-	errScheduleNonPrivate = errors.New(
-		"publishAt requires privacy private; a public or unlisted video would go offline until the scheduled time",
-	)
+	errSetThumbnail       = errors.New("set video thumbnail")
+	errInsertPlaylistItem = errors.New("add video to playlist")
 )
 
 type Video struct {
@@ -129,7 +119,7 @@ func (v *Video) Get() ([]*youtube.Video, error) {
 		&v.Fields, call,
 		func(r *youtube.VideoListResponse) ([]*youtube.Video, string) {
 			return r.Items, r.NextPageToken
-		}, errGetVideo,
+		}, "get video",
 	)
 }
 
@@ -166,7 +156,7 @@ func (v *Video) Insert(writer io.Writer) (errs error) {
 	}
 	file, err := pkg.OpenFile(v.File)
 	if err != nil {
-		return errors.Join(errInsertVideo, err)
+		return fmt.Errorf("open video file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -249,7 +239,7 @@ func (v *Video) Insert(writer io.Writer) (errs error) {
 
 	res, err := call.Media(file).Do()
 	if err != nil {
-		return errors.Join(errInsertVideo, err)
+		return fmt.Errorf("insert video: %w", err)
 	}
 
 	if v.Thumbnail != "" {
@@ -260,7 +250,7 @@ func (v *Video) Insert(writer io.Writer) (errs error) {
 			thumbnail.WithOutput("silent"),
 		)
 		if err := t.Set(io.Discard); err != nil {
-			errs = errors.Join(errs, errInsertVideo, errSetThumbnail, err)
+			errs = errors.Join(errs, fmt.Errorf("insert video: %w: %w", errSetThumbnail, err))
 		}
 	}
 
@@ -278,7 +268,7 @@ func (v *Video) Insert(writer io.Writer) (errs error) {
 		)
 
 		if err := pi.Insert(io.Discard); err != nil {
-			errs = errors.Join(errs, errInsertVideo, errInsertPlaylistItem, err)
+			errs = errors.Join(errs, fmt.Errorf("insert video: %w: %w", errInsertPlaylistItem, err))
 		}
 	}
 
@@ -299,10 +289,10 @@ func (v *Video) Update(writer io.Writer) (errs error) {
 	videos, err := v.Get()
 
 	if err != nil {
-		return errors.Join(errUpdateVideo, err)
+		return fmt.Errorf("update video: %w", err)
 	}
 	if len(videos) == 0 {
-		return errGetVideo
+		return fmt.Errorf("video: %w", common.ErrNotFound)
 	}
 
 	original := videos[0]
@@ -360,7 +350,9 @@ func (v *Video) Update(writer io.Writer) (errs error) {
 		// YouTube only accepts a schedule on private videos. Do not coerce
 		// public/unlisted to private here: that would take a live video offline.
 		if *v.PublishAt != "" && video.Status.PrivacyStatus != "private" {
-			return errors.Join(errUpdateVideo, errScheduleNonPrivate)
+			return errors.New(
+				"update video: publishAt requires privacy private; a public or unlisted video would go offline until the scheduled time",
+			)
 		}
 		video.Status.PublishAt = *v.PublishAt
 	}
@@ -386,7 +378,7 @@ func (v *Video) Update(writer io.Writer) (errs error) {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateVideo, err)
+		return fmt.Errorf("update video: %w", err)
 	}
 
 	if v.Thumbnail != "" {
@@ -397,7 +389,7 @@ func (v *Video) Update(writer io.Writer) (errs error) {
 			thumbnail.WithOutput("silent"),
 		)
 		if err := t.Set(io.Discard); err != nil {
-			errs = errors.Join(errs, errUpdateVideo, errSetThumbnail, err)
+			errs = errors.Join(errs, fmt.Errorf("update video: %w: %w", errSetThumbnail, err))
 		}
 	}
 
@@ -415,7 +407,7 @@ func (v *Video) Update(writer io.Writer) (errs error) {
 		)
 
 		if err := pi.Insert(io.Discard); err != nil {
-			errs = errors.Join(errs, errUpdateVideo, errInsertPlaylistItem, err)
+			errs = errors.Join(errs, fmt.Errorf("update video: %w: %w", errInsertPlaylistItem, err))
 		}
 	}
 
@@ -433,7 +425,7 @@ func (v *Video) Rate(writer io.Writer) (errs error) {
 		call := v.Service.Videos.Rate(id, v.Rating)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errRating, err)
+			errs = errors.Join(errs, fmt.Errorf("rate video %s: %w", id, err))
 			continue
 		}
 		_, err = fmt.Fprintf(writer, "Video %s rated %s\n", id, v.Rating)
@@ -452,7 +444,7 @@ func (v *Video) GetRating(writer io.Writer) error {
 	}
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errGetRating, err)
+		return fmt.Errorf("get video rating: %w", err)
 	}
 
 	return common.PrintList(
@@ -475,7 +467,7 @@ func (v *Video) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteVideo, err)
+			errs = errors.Join(errs, fmt.Errorf("delete video %s: %w", id, err))
 			continue
 		}
 		_, err = fmt.Fprintf(writer, "Video %s deleted", id)
@@ -506,7 +498,7 @@ func (v *Video) ReportAbuse(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errReportAbuse, err)
+			errs = errors.Join(errs, fmt.Errorf("report abuse for video %s: %w", id, err))
 			continue
 		}
 

@@ -4,16 +4,12 @@
 package i18nLanguage
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetI18nLanguage = errors.New("failed to get i18n language")
 )
 
 type I18nLanguage struct {
@@ -48,7 +44,7 @@ func (i *I18nLanguage) Get() (
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetI18nLanguage, err)
+		return nil, fmt.Errorf("get i18n language: %w", err)
 	}
 
 	return res.Items, nil

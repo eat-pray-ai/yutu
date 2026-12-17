@@ -168,7 +168,7 @@ func TestPaginate(t *testing.T) {
 				MaxResults: tt.maxResults,
 			}
 			call := svc.Videos.List([]string{"id"})
-			got, err := Paginate(f, call, videoExtract, fmt.Errorf("video list failed"))
+			got, err := Paginate(f, call, videoExtract, "video list failed")
 			if (err != nil) != tt.wantErr {
 				t.Errorf("Paginate() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -312,7 +312,7 @@ func TestPaginationHandler(t *testing.T) {
 
 	items, err := Paginate(
 		&Fields{MaxResults: 22}, svc.Videos.List([]string{"id", "snippet"}),
-		videoExtract, errors.New("list failed"),
+		videoExtract, "list failed",
 	)
 	if err != nil {
 		t.Fatalf("Paginate() error = %v", err)
@@ -335,7 +335,7 @@ func TestRunListTest(t *testing.T) {
 					&Fields{Service: svc, MaxResults: 1},
 					svc.Videos.List([]string{"id", "snippet"}),
 					videoExtract,
-					errors.New("list failed"),
+					"list failed",
 				)
 				if err != nil {
 					return err

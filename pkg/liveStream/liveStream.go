@@ -13,13 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetLiveStream    = errors.New("failed to get live stream")
-	errInsertLiveStream = errors.New("failed to insert live stream")
-	errUpdateLiveStream = errors.New("failed to update live stream")
-	errDeleteLiveStream = errors.New("failed to delete live stream")
-)
-
 type LiveStream struct {
 	common.Fields
 	Title         string  `yaml:"title" json:"title,omitempty"`
@@ -72,7 +65,7 @@ func (s *LiveStream) Get() ([]*youtube.LiveStream, error) {
 		&s.Fields, call,
 		func(r *youtube.LiveStreamListResponse) ([]*youtube.LiveStream, string) {
 			return r.Items, r.NextPageToken
-		}, errGetLiveStream,
+		}, "get live stream",
 	)
 }
 
@@ -130,7 +123,7 @@ func (s *LiveStream) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertLiveStream, err)
+		return fmt.Errorf("insert live stream: %w", err)
 	}
 
 	return common.PrintResult(
@@ -145,10 +138,10 @@ func (s *LiveStream) Update(writer io.Writer) error {
 	s.Parts = []string{"id", "snippet", "cdn"}
 	streams, err := s.Get()
 	if err != nil {
-		return errors.Join(errUpdateLiveStream, err)
+		return fmt.Errorf("update live stream: %w", err)
 	}
 	if len(streams) == 0 {
-		return errGetLiveStream
+		return fmt.Errorf("live stream: %w", common.ErrNotFound)
 	}
 
 	original := streams[0]
@@ -192,7 +185,7 @@ func (s *LiveStream) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateLiveStream, err)
+		return fmt.Errorf("update live stream: %w", err)
 	}
 
 	return common.PrintResult(
@@ -215,7 +208,7 @@ func (s *LiveStream) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteLiveStream, err)
+			errs = errors.Join(errs, fmt.Errorf("delete live stream %s: %w", id, err))
 			continue
 		}
 

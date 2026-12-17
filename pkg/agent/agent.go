@@ -89,13 +89,13 @@ func New(ctx context.Context, cfg Config) (*Instance, error) {
 
 	m, err := newModel(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("model configuration error: %w", err)
+		return nil, fmt.Errorf("configure model: %w", err)
 	}
 
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
 	serverSession, err := cfg.MCPServer.Connect(ctx, serverTransport, nil)
 	if err != nil {
-		return nil, fmt.Errorf("failed to connect to MCP server: %w", err)
+		return nil, fmt.Errorf("connect to MCP server: %w", err)
 	}
 
 	mcpToolSet, err := mcptoolset.New(
@@ -105,19 +105,19 @@ func New(ctx context.Context, cfg Config) (*Instance, error) {
 	)
 	if err != nil {
 		_ = serverSession.Close()
-		return nil, fmt.Errorf("failed to create MCP toolset: %w", err)
+		return nil, fmt.Errorf("create MCP toolset: %w", err)
 	}
 
 	skillToolset, err := newSkillToolset(ctx)
 	if err != nil {
 		_ = serverSession.Close()
-		return nil, fmt.Errorf("failed to create skill toolset: %w", err)
+		return nil, fmt.Errorf("create skill toolset: %w", err)
 	}
 
 	miffy, err := buildAgent(cfg, m, mcpToolSet, skillToolset)
 	if err != nil {
 		_ = serverSession.Close()
-		return nil, fmt.Errorf("failed to build Agent: %w", err)
+		return nil, fmt.Errorf("build Agent: %w", err)
 	}
 
 	sessionService := session.InMemoryService()
@@ -134,7 +134,7 @@ func New(ctx context.Context, cfg Config) (*Instance, error) {
 	)
 	if err != nil {
 		_ = serverSession.Close()
-		return nil, fmt.Errorf("failed to create Agent runner: %w", err)
+		return nil, fmt.Errorf("create Agent runner: %w", err)
 	}
 
 	return &Instance{

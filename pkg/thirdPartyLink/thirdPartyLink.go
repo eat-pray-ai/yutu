@@ -4,20 +4,12 @@
 package thirdPartyLink
 
 import (
-	"errors"
 	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetThirdPartyLink    = errors.New("failed to get third party link")
-	errInsertThirdPartyLink = errors.New("failed to insert third party link")
-	errUpdateThirdPartyLink = errors.New("failed to update third party link")
-	errDeleteThirdPartyLink = errors.New("failed to delete third party link")
 )
 
 type ThirdPartyLink struct {
@@ -63,7 +55,7 @@ func (tpl *ThirdPartyLink) Get() ([]*youtube.ThirdPartyLink, error) {
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetThirdPartyLink, err)
+		return nil, fmt.Errorf("get third party link: %w", err)
 	}
 	return res.Items, nil
 }
@@ -111,7 +103,7 @@ func (tpl *ThirdPartyLink) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertThirdPartyLink, err)
+		return fmt.Errorf("insert third party link: %w", err)
 	}
 
 	return common.PrintResult(
@@ -129,10 +121,10 @@ func (tpl *ThirdPartyLink) Update(writer io.Writer) error {
 	links, err := tpl.Get()
 	tpl.Type = newType
 	if err != nil {
-		return errors.Join(errUpdateThirdPartyLink, err)
+		return fmt.Errorf("update third party link: %w", err)
 	}
 	if len(links) == 0 {
-		return errGetThirdPartyLink
+		return fmt.Errorf("third party link: %w", common.ErrNotFound)
 	}
 
 	link := links[0]
@@ -156,7 +148,7 @@ func (tpl *ThirdPartyLink) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateThirdPartyLink, err)
+		return fmt.Errorf("update third party link: %w", err)
 	}
 
 	return common.PrintResult(
@@ -178,7 +170,7 @@ func (tpl *ThirdPartyLink) Delete(writer io.Writer) error {
 
 	err := call.Do()
 	if err != nil {
-		return errors.Join(errDeleteThirdPartyLink, err)
+		return fmt.Errorf("delete third party link: %w", err)
 	}
 
 	_, err = fmt.Fprintf(writer, "Third party link deleted: %s\n", tpl.LinkingToken)

@@ -107,7 +107,7 @@ func TestVideoTrainability_Get(t *testing.T) {
 			statusCode:  http.StatusNotFound,
 			response:    `{"error": {"code": 404, "message": "Video not found"}}`,
 			wantErr:     true,
-			errContains: "failed to get video trainability",
+			errContains: "get video trainability",
 		},
 	}
 

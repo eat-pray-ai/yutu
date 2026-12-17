@@ -14,13 +14,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetPlaylistImage    = errors.New("failed to get playlist image")
-	errInsertPlaylistImage = errors.New("failed to insert playlist image")
-	errUpdatePlaylistImage = errors.New("failed to update playlist image")
-	errDeletePlaylistImage = errors.New("failed to delete playlist image")
-)
-
 type PlaylistImage struct {
 	common.Fields
 	Height     int64  `yaml:"height" json:"height,omitzero"`
@@ -71,7 +64,7 @@ func (pi *PlaylistImage) Get() ([]*youtube.PlaylistImage, error) {
 		&pi.Fields, call,
 		func(r *youtube.PlaylistImageListResponse) ([]*youtube.PlaylistImage, string) {
 			return r.Items, r.NextPageToken
-		}, errGetPlaylistImage,
+		}, "get playlist image",
 	)
 }
 
@@ -99,7 +92,7 @@ func (pi *PlaylistImage) Insert(writer io.Writer) error {
 	}
 	file, err := pkg.OpenFile(pi.File)
 	if err != nil {
-		return errors.Join(errInsertPlaylistImage, err)
+		return fmt.Errorf("open playlist image file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -124,7 +117,7 @@ func (pi *PlaylistImage) Insert(writer io.Writer) error {
 	call = call.Part("kind", "snippet")
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertPlaylistImage, err)
+		return fmt.Errorf("insert playlist image: %w", err)
 	}
 
 	return common.PrintResult(
@@ -139,10 +132,10 @@ func (pi *PlaylistImage) Update(writer io.Writer) error {
 	pi.Parts = []string{"id", "kind", "snippet"}
 	playlistImages, err := pi.Get()
 	if err != nil {
-		return errors.Join(errUpdatePlaylistImage, err)
+		return fmt.Errorf("update playlist image: %w", err)
 	}
 	if len(playlistImages) == 0 {
-		return errGetPlaylistImage
+		return fmt.Errorf("playlist image: %w", common.ErrNotFound)
 	}
 
 	playlistImage := playlistImages[0]
@@ -166,7 +159,7 @@ func (pi *PlaylistImage) Update(writer io.Writer) error {
 	if pi.File != "" {
 		file, err := pkg.OpenFile(pi.File)
 		if err != nil {
-			return errors.Join(errUpdatePlaylistImage, err)
+			return fmt.Errorf("open playlist image file: %w", err)
 		}
 		defer func() { _ = file.Close() }()
 		call = call.Media(file)
@@ -175,7 +168,7 @@ func (pi *PlaylistImage) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdatePlaylistImage, err)
+		return fmt.Errorf("update playlist image: %w", err)
 	}
 
 	return common.PrintResult(
@@ -196,7 +189,7 @@ func (pi *PlaylistImage) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeletePlaylistImage, err)
+			errs = errors.Join(errs, fmt.Errorf("delete playlist image %s: %w", id, err))
 			continue
 		}
 		_, err = fmt.Fprintf(writer, "PlaylistImage %s deleted\n", id)

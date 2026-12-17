@@ -152,7 +152,7 @@ func TestAuthLogin_Validation(t *testing.T) {
 		{
 			name:    "propagates missing client secret error",
 			args:    []string{"login", "--browser=false"},
-			wantErr: "failed to read client secret",
+			wantErr: "read client secret",
 		},
 	}
 
@@ -499,8 +499,8 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 		}
 
 		_, _, err = runAuthCommand(t, "", "login", "-c", relCred, "-t", relTok, "--browser=false")
-		if err == nil || !strings.Contains(err.Error(), "failed to parse client secret") {
-			t.Fatalf("login -c -t error = %v, want failed to parse client secret", err)
+		if err == nil || !strings.Contains(err.Error(), "parse client secret") {
+			t.Fatalf("login -c -t error = %v, want parse client secret", err)
 		}
 
 		// Also verify PersistentPreRunE resolves both -c and -t on loginCmd.

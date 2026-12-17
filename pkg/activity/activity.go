@@ -12,10 +12,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetActivity = errors.New("failed to get activity")
-)
-
 type Activity struct {
 	common.Fields
 	For             string `yaml:"for" json:"for,omitempty"`
@@ -71,7 +67,7 @@ func (a *Activity) Get() ([]*youtube.Activity, error) {
 		&a.Fields, call,
 		func(r *youtube.ActivityListResponse) ([]*youtube.Activity, string) {
 			return r.Items, r.NextPageToken
-		}, errGetActivity,
+		}, "get activity",
 	)
 }
 

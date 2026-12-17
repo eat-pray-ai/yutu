@@ -4,16 +4,12 @@
 package videoAbuseReportReason
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetVideoAbuseReportReason = errors.New("failed to get video abuse report reason")
 )
 
 type VideoAbuseReportReason struct {
@@ -48,7 +44,7 @@ func (va *VideoAbuseReportReason) Get() (
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetVideoAbuseReportReason, err)
+		return nil, fmt.Errorf("get video abuse report reason: %w", err)
 	}
 
 	return res.Items, nil

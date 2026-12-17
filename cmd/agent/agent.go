@@ -7,8 +7,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
-	"os"
 	"strings"
 
 	"github.com/eat-pray-ai/yutu/cmd"
@@ -68,9 +66,6 @@ const (
 	apiKeyUsage      = "API key for the model provider"
 	baseURLUsage     = "Base URL for the model provider's API endpoint"
 	instructionUsage = "Override the built-in Agent instruction"
-
-	errInitAgent   = "failed to initialize Agent"
-	errLaunchAgent = "failed to launch Agent"
 )
 
 func init() {
@@ -99,7 +94,7 @@ func (o *agentOpts) bindFlags(c *cobra.Command) {
 	c.Flags().StringVarP(&o.inst, "instruction", "i", "", instructionUsage)
 }
 
-func (o *agentOpts) launch(ctx context.Context, writer io.Writer, args []string) {
+func (o *agentOpts) launch(ctx context.Context, writer io.Writer, args []string) error {
 	instance, err := pkgagent.New(
 		ctx, pkgagent.Config{
 			Provider:    o.provider,
@@ -111,17 +106,16 @@ func (o *agentOpts) launch(ctx context.Context, writer io.Writer, args []string)
 		},
 	)
 	if err != nil {
-		slog.ErrorContext(ctx, errInitAgent, "error", err)
-		os.Exit(1)
+		return fmt.Errorf("initialize Agent: %w", err)
 	}
 	defer func() { _ = instance.Close() }()
 
 	l := newLauncher()
 	if err := l.Execute(ctx, instance.LauncherConfig(), args); err != nil {
-		slog.ErrorContext(ctx, errLaunchAgent, "error", err)
 		_, _ = fmt.Fprintln(writer, l.CommandLineSyntax())
-		os.Exit(1)
+		return fmt.Errorf("launch Agent: %w", err)
 	}
+	return nil
 }
 
 func newAgentCmd() *cobra.Command {
@@ -132,14 +126,14 @@ func newAgentCmd() *cobra.Command {
 		Short:   short,
 		Long:    long,
 		Example: example,
-		Run: func(c *cobra.Command, _ []string) {
+		RunE: func(c *cobra.Command, _ []string) error {
 			if opts.launcherArgs == "" {
-				_, _ = fmt.Fprintln(
+				_, err := fmt.Fprintln(
 					c.OutOrStdout(), newLauncher().CommandLineSyntax(),
 				)
-				return
+				return err
 			}
-			opts.launch(c.Context(), c.OutOrStdout(), strings.Fields(opts.launcherArgs))
+			return opts.launch(c.Context(), c.OutOrStdout(), strings.Fields(opts.launcherArgs))
 		},
 	}
 

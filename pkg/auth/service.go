@@ -36,8 +36,8 @@ const (
 	TokenUsage = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
 	authHint   = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
 
-	readTokenFailed        = "failed to read token"
-	readCredFailed         = "failed to read client secret"
+	readTokenFailed        = "read token"
+	readCredFailed         = "read client secret"
 	defaultCallbackTimeout = 2 * time.Minute
 )
 

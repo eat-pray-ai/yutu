@@ -13,13 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetLiveChatMessage        = errors.New("failed to get live chat message")
-	errInsertLiveChatMessage     = errors.New("failed to insert live chat message")
-	errDeleteLiveChatMessage     = errors.New("failed to delete live chat message")
-	errTransitionLiveChatMessage = errors.New("failed to transition live chat message")
-)
-
 type LiveChatMessage struct {
 	common.Fields
 	LiveChatId  string `yaml:"live_chat_id" json:"live_chat_id,omitempty"`
@@ -58,7 +51,7 @@ func (m *LiveChatMessage) Get() ([]*youtube.LiveChatMessage, error) {
 		&m.Fields, call,
 		func(r *youtube.LiveChatMessageListResponse) ([]*youtube.LiveChatMessage, string) {
 			return r.Items, r.NextPageToken
-		}, errGetLiveChatMessage,
+		}, "get live chat message",
 	)
 }
 
@@ -109,7 +102,7 @@ func (m *LiveChatMessage) Insert(writer io.Writer) error {
 	call := m.Service.LiveChatMessages.Insert(m.Parts, msg)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertLiveChatMessage, err)
+		return fmt.Errorf("insert live chat message: %w", err)
 	}
 
 	return common.PrintResult(
@@ -125,7 +118,7 @@ func (m *LiveChatMessage) Delete(writer io.Writer) (errs error) {
 		call := m.Service.LiveChatMessages.Delete(id)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteLiveChatMessage, err)
+			errs = errors.Join(errs, fmt.Errorf("delete live chat message %s: %w", id, err))
 			continue
 		}
 
@@ -143,7 +136,7 @@ func (m *LiveChatMessage) Transition(writer io.Writer) (errs error) {
 		call := m.Service.LiveChatMessages.Transition().Id(id).Status(m.Status)
 		res, err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errTransitionLiveChatMessage, err)
+			errs = errors.Join(errs, fmt.Errorf("transition live chat message %s: %w", id, err))
 			continue
 		}
 

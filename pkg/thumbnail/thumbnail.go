@@ -4,15 +4,11 @@
 package thumbnail
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
-)
-
-var (
-	errSetThumbnail = errors.New("failed to set thumbnail")
 )
 
 type Thumbnail struct {
@@ -41,14 +37,14 @@ func (t *Thumbnail) Set(writer io.Writer) error {
 	}
 	file, err := pkg.OpenFile(t.File)
 	if err != nil {
-		return errors.Join(errSetThumbnail, err)
+		return fmt.Errorf("open thumbnail file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
 	call := t.Service.Thumbnails.Set(t.VideoId).Media(file)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errSetThumbnail, err)
+		return fmt.Errorf("set thumbnail: %w", err)
 	}
 
 	return common.PrintResult(

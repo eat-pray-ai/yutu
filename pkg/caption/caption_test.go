@@ -802,7 +802,7 @@ func TestCaption_Update_Error(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"items": []}`))
 			},
-			targetErr: errGetCaption,
+			targetErr: common.ErrNotFound,
 		},
 		{
 			name: "api update error",

@@ -13,12 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetLiveChatModerator    = errors.New("failed to get live chat moderator")
-	errInsertLiveChatModerator = errors.New("failed to insert live chat moderator")
-	errDeleteLiveChatModerator = errors.New("failed to delete live chat moderator")
-)
-
 type LiveChatModerator struct {
 	common.Fields
 	LiveChatId         string `yaml:"live_chat_id" json:"live_chat_id,omitempty"`
@@ -52,7 +46,7 @@ func (m *LiveChatModerator) Get() ([]*youtube.LiveChatModerator, error) {
 		&m.Fields, call,
 		func(r *youtube.LiveChatModeratorListResponse) ([]*youtube.LiveChatModerator, string) {
 			return r.Items, r.NextPageToken
-		}, errGetLiveChatModerator,
+		}, "get live chat moderator",
 	)
 }
 
@@ -94,7 +88,7 @@ func (m *LiveChatModerator) Insert(writer io.Writer) error {
 	call := m.Service.LiveChatModerators.Insert(m.Parts, moderator)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertLiveChatModerator, err)
+		return fmt.Errorf("insert live chat moderator: %w", err)
 	}
 
 	return common.PrintResult(
@@ -110,7 +104,7 @@ func (m *LiveChatModerator) Delete(writer io.Writer) (errs error) {
 		call := m.Service.LiveChatModerators.Delete(id)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteLiveChatModerator, err)
+			errs = errors.Join(errs, fmt.Errorf("delete live chat moderator %s: %w", id, err))
 			continue
 		}
 

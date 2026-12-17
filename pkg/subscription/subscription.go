@@ -13,12 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetSubscription    = errors.New("failed to get subscription")
-	errDeleteSubscription = errors.New("failed to delete subscription")
-	errInsertSubscription = errors.New("failed to insert subscription")
-)
-
 type Subscription struct {
 	common.Fields
 	SubscriberChannelId string `yaml:"subscriber_channel_id" json:"subscriber_channel_id,omitempty"`
@@ -84,7 +78,7 @@ func (s *Subscription) Get() ([]*youtube.Subscription, error) {
 		&s.Fields, call,
 		func(r *youtube.SubscriptionListResponse) ([]*youtube.Subscription, string) {
 			return r.Items, r.NextPageToken
-		}, errGetSubscription,
+		}, "get subscription",
 	)
 }
 
@@ -133,7 +127,7 @@ func (s *Subscription) Insert(writer io.Writer) error {
 	call := s.Service.Subscriptions.Insert([]string{"snippet"}, subscription)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertSubscription, err)
+		return fmt.Errorf("insert subscription: %w", err)
 	}
 
 	return common.PrintResult(
@@ -149,7 +143,7 @@ func (s *Subscription) Delete(writer io.Writer) (errs error) {
 		call := s.Service.Subscriptions.Delete(id)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteSubscription, err)
+			errs = errors.Join(errs, fmt.Errorf("delete subscription %s: %w", id, err))
 			continue
 		}
 

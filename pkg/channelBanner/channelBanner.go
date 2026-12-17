@@ -4,16 +4,12 @@
 package channelBanner
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errInsertChannelBanner = errors.New("failed to insert channelBanner")
 )
 
 type ChannelBanner struct {
@@ -43,7 +39,7 @@ func (cb *ChannelBanner) Insert(writer io.Writer) error {
 	}
 	file, err := pkg.OpenFile(cb.File)
 	if err != nil {
-		return errors.Join(errInsertChannelBanner, err)
+		return fmt.Errorf("open channel banner file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 	cbr := &youtube.ChannelBannerResource{}
@@ -58,7 +54,7 @@ func (cb *ChannelBanner) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertChannelBanner, err)
+		return fmt.Errorf("insert channel banner: %w", err)
 	}
 
 	return common.PrintResult(

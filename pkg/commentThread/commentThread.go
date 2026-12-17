@@ -5,16 +5,12 @@ package commentThread
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetCommentThread    = errors.New("failed to get comment thread")
-	errInsertCommentThread = errors.New("failed to insert comment thread")
 )
 
 type CommentThread struct {
@@ -80,7 +76,7 @@ func (c *CommentThread) Get() ([]*youtube.CommentThread, error) {
 		&c.Fields, call,
 		func(r *youtube.CommentThreadListResponse) ([]*youtube.CommentThread, string) {
 			return r.Items, r.NextPageToken
-		}, errGetCommentThread,
+		}, "get comment thread",
 	)
 }
 
@@ -125,7 +121,7 @@ func (c *CommentThread) Insert(writer io.Writer) error {
 
 	res, err := c.Service.CommentThreads.Insert([]string{"snippet"}, ct).Do()
 	if err != nil {
-		return errors.Join(errInsertCommentThread, err)
+		return fmt.Errorf("insert comment thread: %w", err)
 	}
 
 	return common.PrintResult(

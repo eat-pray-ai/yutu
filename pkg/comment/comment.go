@@ -13,15 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetComment          = errors.New("failed to get comment")
-	errMarkAsSpam          = errors.New("failed to mark comment as spam")
-	errDeleteComment       = errors.New("failed to delete comment")
-	errInsertComment       = errors.New("failed to insert comment")
-	errUpdateComment       = errors.New("failed to update comment")
-	errSetModerationStatus = errors.New("failed to set comment moderation status")
-)
-
 type Comment struct {
 	common.Fields
 	AuthorChannelId  string `yaml:"author_channel_id" json:"author_channel_id,omitempty"`
@@ -74,7 +65,7 @@ func (c *Comment) Get() ([]*youtube.Comment, error) {
 		&c.Fields, call,
 		func(r *youtube.CommentListResponse) ([]*youtube.Comment, string) {
 			return r.Items, r.NextPageToken
-		}, errGetComment,
+		}, "get comment",
 	)
 }
 
@@ -127,7 +118,7 @@ func (c *Comment) Insert(writer io.Writer) error {
 	call := c.Service.Comments.Insert([]string{"snippet"}, comment)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertComment, err)
+		return fmt.Errorf("insert comment: %w", err)
 	}
 
 	return common.PrintResult(
@@ -143,10 +134,10 @@ func (c *Comment) Update(writer io.Writer) error {
 	comments, err := c.Get()
 
 	if err != nil {
-		return errors.Join(errUpdateComment, err)
+		return fmt.Errorf("update comment: %w", err)
 	}
 	if len(comments) == 0 {
-		return errGetComment
+		return fmt.Errorf("comment: %w", common.ErrNotFound)
 	}
 
 	comment := comments[0]
@@ -168,7 +159,7 @@ func (c *Comment) Update(writer io.Writer) error {
 	call := c.Service.Comments.Update([]string{"snippet"}, comment)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateComment, err)
+		return fmt.Errorf("update comment: %w", err)
 	}
 
 	return common.PrintResult(
@@ -183,7 +174,7 @@ func (c *Comment) MarkAsSpam(writer io.Writer) error {
 	call := c.Service.Comments.MarkAsSpam(c.Ids)
 	err := call.Do()
 	if err != nil {
-		return errors.Join(errMarkAsSpam, err)
+		return fmt.Errorf("mark comment as spam: %w", err)
 	}
 
 	return common.PrintResult(
@@ -203,7 +194,7 @@ func (c *Comment) SetModerationStatus(writer io.Writer) error {
 
 	err := call.Do()
 	if err != nil {
-		return errors.Join(errSetModerationStatus, err)
+		return fmt.Errorf("set comment moderation status: %w", err)
 	}
 
 	return common.PrintResult(
@@ -220,7 +211,7 @@ func (c *Comment) Delete(writer io.Writer) (errs error) {
 		call := c.Service.Comments.Delete(id)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteComment, err)
+			errs = errors.Join(errs, fmt.Errorf("delete comment %s: %w", id, err))
 			continue
 		}
 		_, err = fmt.Fprintf(writer, "Comment %s deleted\n", id)

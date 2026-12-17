@@ -12,10 +12,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetMember = errors.New("failed to get member")
-)
-
 type Member struct {
 	common.Fields
 	MemberChannelId  string `yaml:"member_channel_id" json:"member_channel_id,omitempty"`
@@ -57,7 +53,7 @@ func (m *Member) Get() ([]*youtube.Member, error) {
 		&m.Fields, call,
 		func(r *youtube.MemberListResponse) ([]*youtube.Member, string) {
 			return r.Items, r.NextPageToken
-		}, errGetMember,
+		}, "get member",
 	)
 }
 

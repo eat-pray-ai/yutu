@@ -380,8 +380,8 @@ func TestPlaylistItem_List_PartialErrorAndPrintError(t *testing.T) {
 	)
 
 	err := pi.List(errWriter{})
-	if !errors.Is(err, errGetPlaylistItem) {
-		t.Errorf("PlaylistItem.List() error = %v, want %v", err, errGetPlaylistItem)
+	if err == nil || !strings.Contains(err.Error(), "get playlist item") {
+		t.Errorf("PlaylistItem.List() error = %v, want error containing %q", err, "get playlist item")
 	}
 	if !errors.Is(err, errWriteFailed) {
 		t.Errorf("PlaylistItem.List() error = %v, want write error", err)

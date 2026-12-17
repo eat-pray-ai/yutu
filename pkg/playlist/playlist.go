@@ -13,13 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetPlaylist    = errors.New("failed to get playlist")
-	errInsertPlaylist = errors.New("failed to insert playlist")
-	errUpdatePlaylist = errors.New("failed to update playlist")
-	errDeletePlaylist = errors.New("failed to delete playlist")
-)
-
 type Playlist struct {
 	common.Fields
 	Title       string   `yaml:"title" json:"title,omitempty"`
@@ -79,7 +72,7 @@ func (p *Playlist) Get() ([]*youtube.Playlist, error) {
 		&p.Fields, call,
 		func(r *youtube.PlaylistListResponse) ([]*youtube.Playlist, string) {
 			return r.Items, r.NextPageToken
-		}, errGetPlaylist,
+		}, "get playlist",
 	)
 }
 
@@ -136,7 +129,7 @@ func (p *Playlist) Insert(writer io.Writer) error {
 	}
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertPlaylist, err)
+		return fmt.Errorf("insert playlist: %w", err)
 	}
 
 	return common.PrintResult(
@@ -150,10 +143,10 @@ func (p *Playlist) Update(writer io.Writer) error {
 	}
 	playlists, err := p.Get()
 	if err != nil {
-		return errors.Join(errUpdatePlaylist, err)
+		return fmt.Errorf("update playlist: %w", err)
 	}
 	if len(playlists) == 0 {
-		return errGetPlaylist
+		return fmt.Errorf("playlist: %w", common.ErrNotFound)
 	}
 
 	playlist := playlists[0]
@@ -179,7 +172,7 @@ func (p *Playlist) Update(writer io.Writer) error {
 	}
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdatePlaylist, err)
+		return fmt.Errorf("update playlist: %w", err)
 	}
 
 	return common.PrintResult(
@@ -199,7 +192,7 @@ func (p *Playlist) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeletePlaylist, err)
+			errs = errors.Join(errs, fmt.Errorf("delete playlist %s: %w", id, err))
 			continue
 		}
 		_, err = fmt.Fprintf(writer, "Playlist %s deleted", id)

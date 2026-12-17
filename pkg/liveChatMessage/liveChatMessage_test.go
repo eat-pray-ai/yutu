@@ -6,7 +6,6 @@ package liveChatMessage
 import (
 	"bytes"
 	"encoding/json/v2"
-	"errors"
 	"io"
 	"math"
 	"net/http"
@@ -419,8 +418,8 @@ func TestLiveChatMessage_Delete_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := m.Delete(&buf)
-	if !errors.Is(err, errDeleteLiveChatMessage) {
-		t.Errorf("LiveChatMessage.Delete() error = %v, want %v", err, errDeleteLiveChatMessage)
+	if err == nil || !strings.Contains(err.Error(), "delete live chat message") {
+		t.Errorf("LiveChatMessage.Delete() error = %v, want error containing %q", err, "delete live chat message")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"msg-1", "msg-2"}) {
 		t.Errorf("LiveChatMessage.Delete() got IDs = %v, want [msg-1 msg-2]", gotIDs)
@@ -515,8 +514,8 @@ func TestLiveChatMessage_Transition_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := m.Transition(&buf)
-	if !errors.Is(err, errTransitionLiveChatMessage) {
-		t.Errorf("LiveChatMessage.Transition() error = %v, want %v", err, errTransitionLiveChatMessage)
+	if err == nil || !strings.Contains(err.Error(), "transition live chat message") {
+		t.Errorf("LiveChatMessage.Transition() error = %v, want error containing %q", err, "transition live chat message")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"msg-1", "msg-2"}) {
 		t.Errorf("LiveChatMessage.Transition() got IDs = %v, want [msg-1 msg-2]", gotIDs)

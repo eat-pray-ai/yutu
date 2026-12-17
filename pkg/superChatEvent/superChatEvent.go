@@ -12,10 +12,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetSuperChatEvent = errors.New("failed to get super chat event")
-)
-
 type SuperChatEvent struct {
 	common.Fields
 }
@@ -48,7 +44,7 @@ func (s *SuperChatEvent) Get() ([]*youtube.SuperChatEvent, error) {
 		&s.Fields, call,
 		func(r *youtube.SuperChatEventListResponse) ([]*youtube.SuperChatEvent, string) {
 			return r.Items, r.NextPageToken
-		}, errGetSuperChatEvent,
+		}, "get super chat event",
 	)
 }
 

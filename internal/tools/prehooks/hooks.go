@@ -158,10 +158,10 @@ func (r *runner) preCommit() error {
 
 		r.info("Running code generators (skillgen & cmdtestgen)...")
 		if err := r.runStreamed("go", "run", "./internal/tools/skillgen"); err != nil {
-			return fmt.Errorf("skillgen failed: %w", err)
+			return fmt.Errorf("run skillgen: %w", err)
 		}
 		if err := r.runStreamed("go", "run", "./internal/tools/cmdtestgen"); err != nil {
-			return fmt.Errorf("cmdtestgen failed: %w", err)
+			return fmt.Errorf("run cmdtestgen: %w", err)
 		}
 
 		if err := r.command("git", "diff", "--quiet", "skills/", "pkg/agent/", "scripts/command-test.sh").Run(); err != nil {
@@ -183,7 +183,7 @@ func (r *runner) preCommit() error {
 	if matchesAny(changed, reGoTrigger) {
 		r.info("Checking go mod tidy...")
 		if err := r.runStreamed("go", "mod", "tidy"); err != nil {
-			return fmt.Errorf("go mod tidy failed: %w", err)
+			return fmt.Errorf("run go mod tidy: %w", err)
 		}
 		if err := r.command("git", "diff", "--exit-code", "go.mod", "go.sum").Run(); err != nil {
 			return errors.New("go.mod or go.sum has uncommitted modifications after 'go mod tidy'")
@@ -299,7 +299,7 @@ func (r *runner) applyLicenseHeaders(changed []string) error {
 	}
 	args = append(args, filesToLicense...)
 	if err := r.runStreamed("addlicense", args...); err != nil {
-		return fmt.Errorf("addlicense failed: %w", err)
+		return fmt.Errorf("run addlicense: %w", err)
 	}
 	r.success("License headers applied.")
 	return nil
@@ -536,7 +536,7 @@ func (r *runner) prePushTag(tagName, tagMsg string) error {
 	r.info("Checking git working directory cleanliness...")
 	statusOut, err := r.output("git", "status", "--porcelain")
 	if err != nil {
-		return fmt.Errorf("git status failed: %w", err)
+		return fmt.Errorf("run git status: %w", err)
 	}
 	if strings.TrimSpace(statusOut) != "" {
 		return errors.New("working directory has unstaged or untracked changes; ensure 'git status' is completely clean before release")

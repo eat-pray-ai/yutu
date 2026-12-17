@@ -5,7 +5,7 @@ package videoTrainability
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -13,10 +13,6 @@ import (
 	"github.com/jedib0t/go-pretty/v6/table"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetVideoTrainability = errors.New("failed to get video trainability")
 )
 
 type VideoTrainability struct {
@@ -69,7 +65,7 @@ func (v *VideoTrainability) EnsureService() error {
 
 	svc, err := youtube.NewService(ctx, option.WithoutAuthentication())
 	if err != nil {
-		return err
+		return fmt.Errorf("create YouTube service: %w", err)
 	}
 	v.Service = svc
 	return nil
@@ -83,7 +79,7 @@ func (v *VideoTrainability) Get() (*youtube.VideoTrainability, error) {
 	call := v.Service.VideoTrainability.Get().Id(v.VideoId)
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetVideoTrainability, err)
+		return nil, fmt.Errorf("get video trainability: %w", err)
 	}
 	return res, nil
 }

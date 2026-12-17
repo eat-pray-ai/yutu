@@ -15,14 +15,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetCaption      = errors.New("failed to get caption")
-	errUpdateCaption   = errors.New("failed to update caption")
-	errDeleteCaption   = errors.New("failed to delete caption")
-	errInsertCaption   = errors.New("failed to insert caption")
-	errDownloadCaption = errors.New("failed to download caption")
-)
-
 type Caption struct {
 	common.Fields
 	File           string `yaml:"file" json:"file,omitempty"`
@@ -77,7 +69,7 @@ func (c *Caption) Get() ([]*youtube.Caption, error) {
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetCaption, err)
+		return nil, fmt.Errorf("get caption: %w", err)
 	}
 
 	return res.Items, nil
@@ -103,7 +95,7 @@ func (c *Caption) Insert(writer io.Writer) error {
 	}
 	file, err := pkg.OpenFile(c.File)
 	if err != nil {
-		return errors.Join(errInsertCaption, err)
+		return fmt.Errorf("open caption file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -132,7 +124,7 @@ func (c *Caption) Insert(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertCaption, err)
+		return fmt.Errorf("insert caption: %w", err)
 	}
 
 	return common.PrintResult(
@@ -144,10 +136,10 @@ func (c *Caption) Update(writer io.Writer) error {
 	c.Parts = []string{"snippet"}
 	captions, err := c.Get()
 	if err != nil {
-		return errors.Join(errUpdateCaption, err)
+		return fmt.Errorf("update caption: %w", err)
 	}
 	if len(captions) == 0 {
-		return errGetCaption
+		return fmt.Errorf("caption: %w", common.ErrNotFound)
 	}
 
 	caption := captions[0]
@@ -201,7 +193,7 @@ func (c *Caption) Update(writer io.Writer) error {
 	if c.File != "" {
 		file, err := pkg.OpenFile(c.File)
 		if err != nil {
-			return errors.Join(errUpdateCaption, err)
+			return fmt.Errorf("open caption file: %w", err)
 		}
 		defer func() { _ = file.Close() }()
 		call = call.Media(file)
@@ -215,7 +207,7 @@ func (c *Caption) Update(writer io.Writer) error {
 
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateCaption, err)
+		return fmt.Errorf("update caption: %w", err)
 	}
 
 	return common.PrintResult(
@@ -238,7 +230,7 @@ func (c *Caption) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteCaption, err)
+			errs = errors.Join(errs, fmt.Errorf("delete caption %s: %w", id, err))
 			continue
 		}
 
@@ -268,26 +260,26 @@ func (c *Caption) Download(writer io.Writer) error {
 
 	res, err := call.Download()
 	if err != nil {
-		return errors.Join(errDownloadCaption, err)
+		return fmt.Errorf("download caption: %w", err)
 	}
 	defer func() { _ = res.Body.Close() }()
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return errors.Join(errDownloadCaption, err)
+		return fmt.Errorf("read caption body: %w", err)
 	}
 
 	file, err := pkg.Root.OpenFile(
 		c.File, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600,
 	)
 	if err != nil {
-		return errors.Join(errDownloadCaption, err)
+		return fmt.Errorf("create caption file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
 	_, err = file.Write(body)
 	if err != nil {
-		return errors.Join(errDownloadCaption, err)
+		return fmt.Errorf("write caption file: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(writer, "Caption %s downloaded to %s\n", c.Ids[0], c.File)

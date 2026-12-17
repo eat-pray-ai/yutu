@@ -45,7 +45,7 @@ func PrintJSON(data any, writer io.Writer) (err error) {
 		marshalled, err = json.Marshal(data)
 	}
 	if err != nil {
-		return fmt.Errorf("failed to marshal JSON: %w", err)
+		return fmt.Errorf("marshal JSON: %w", err)
 	}
 	_, err = fmt.Fprintln(writer, string(marshalled))
 	return err
@@ -56,12 +56,12 @@ func PrintYAML(data any, writer io.Writer) (err error) {
 		if r := recover(); r != nil {
 			// yaml.v3 may panic for unsupported values (for example, functions).
 			// Preserve this as an ordinary error for CLI callers.
-			err = fmt.Errorf("failed to marshal YAML: %v", r)
+			err = fmt.Errorf("marshal YAML: %v", r)
 		}
 	}()
 	marshalled, err := yaml.Marshal(data)
 	if err != nil {
-		return fmt.Errorf("failed to marshal YAML: %w", err)
+		return fmt.Errorf("marshal YAML: %w", err)
 	}
 	_, err = fmt.Fprintln(writer, string(marshalled))
 	return err
@@ -70,7 +70,7 @@ func PrintYAML(data any, writer io.Writer) (err error) {
 func RandomStage() (string, error) {
 	b := make([]byte, 128)
 	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("failed to generate random state: %w", err)
+		return "", fmt.Errorf("generate random state: %w", err)
 	}
 	state := base64.URLEncoding.EncodeToString(b)
 	return state, nil

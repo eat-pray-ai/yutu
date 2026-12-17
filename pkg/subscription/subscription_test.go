@@ -423,8 +423,8 @@ func TestSubscription_List_PartialErrorAndPrintError(t *testing.T) {
 	)
 
 	err := s.List(errWriter{})
-	if !errors.Is(err, errGetSubscription) {
-		t.Errorf("Subscription.List() error = %v, want %v", err, errGetSubscription)
+	if err == nil || !strings.Contains(err.Error(), "get subscription") {
+		t.Errorf("Subscription.List() error = %v, want error containing %q", err, "get subscription")
 	}
 	if !errors.Is(err, errWriteFailed) {
 		t.Errorf("Subscription.List() error = %v, want write error", err)
@@ -595,8 +595,8 @@ func TestSubscription_Delete_DoesNotReturnEarly(t *testing.T) {
 
 	var buf bytes.Buffer
 	err := s.Delete(&buf)
-	if !errors.Is(err, errDeleteSubscription) {
-		t.Errorf("Subscription.Delete() error = %v, want %v", err, errDeleteSubscription)
+	if err == nil || !strings.Contains(err.Error(), "delete subscription") {
+		t.Errorf("Subscription.Delete() error = %v, want error containing %q", err, "delete subscription")
 	}
 	if !reflect.DeepEqual(gotIDs, []string{"sub-1", "sub-2"}) {
 		t.Errorf("Subscription.Delete() got IDs = %v, want [sub-1 sub-2]", gotIDs)

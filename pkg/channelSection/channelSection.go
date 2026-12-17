@@ -13,11 +13,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errGetChannelSection    = errors.New("failed to get channel section")
-	errDeleteChannelSection = errors.New("failed to delete channel section")
-)
-
 type ChannelSection struct {
 	common.Fields
 	Mine *bool `yaml:"mine" json:"mine,omitzero"`
@@ -66,7 +61,7 @@ func (cs *ChannelSection) Get() (
 
 	res, err := call.Do()
 	if err != nil {
-		return nil, errors.Join(errGetChannelSection, err)
+		return nil, fmt.Errorf("get channel section: %w", err)
 	}
 	return res.Items, nil
 }
@@ -97,7 +92,7 @@ func (cs *ChannelSection) Delete(writer io.Writer) (errs error) {
 
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteChannelSection, err)
+			errs = errors.Join(errs, fmt.Errorf("delete channel section %s: %w", id, err))
 			continue
 		}
 

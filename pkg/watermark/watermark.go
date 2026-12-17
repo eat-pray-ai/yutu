@@ -4,18 +4,12 @@
 package watermark
 
 import (
-	"errors"
 	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg"
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errSetWatermark   = errors.New("failed to set watermark")
-	errUnsetWatermark = errors.New("failed to unset watermark")
 )
 
 type Watermark struct {
@@ -48,7 +42,7 @@ func (w *Watermark) Set(writer io.Writer) error {
 	}
 	file, err := pkg.OpenFile(w.File)
 	if err != nil {
-		return errors.Join(errSetWatermark, err)
+		return fmt.Errorf("open watermark file: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 
@@ -77,7 +71,7 @@ func (w *Watermark) Set(writer io.Writer) error {
 
 	err = call.Do()
 	if err != nil {
-		return errors.Join(errSetWatermark, err)
+		return fmt.Errorf("set watermark: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(writer, "Watermark set for channel %s\n", w.ChannelId)
@@ -95,7 +89,7 @@ func (w *Watermark) Unset(writer io.Writer) error {
 
 	err := call.Do()
 	if err != nil {
-		return errors.Join(errUnsetWatermark, err)
+		return fmt.Errorf("unset watermark: %w", err)
 	}
 
 	_, _ = fmt.Fprintf(writer, "Watermark unset for channel %s\n", w.ChannelId)

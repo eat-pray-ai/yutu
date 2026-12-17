@@ -5,6 +5,7 @@ package channel
 
 import (
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
@@ -12,11 +13,6 @@ import (
 	"github.com/jedib0t/go-pretty/v6/table"
 
 	"google.golang.org/api/youtube/v3"
-)
-
-var (
-	errGetChannel    = errors.New("failed to get channel")
-	errUpdateChannel = errors.New("failed to update channel")
 )
 
 type Channel struct {
@@ -84,7 +80,7 @@ func (c *Channel) Get() ([]*youtube.Channel, error) {
 		&c.Fields, call,
 		func(r *youtube.ChannelListResponse) ([]*youtube.Channel, string) {
 			return r.Items, r.NextPageToken
-		}, errGetChannel,
+		}, "get channel",
 	)
 }
 
@@ -116,10 +112,10 @@ func (c *Channel) Update(writer io.Writer) error {
 	c.Parts = []string{"brandingSettings"}
 	channels, err := c.Get()
 	if err != nil {
-		return errors.Join(errUpdateChannel, err)
+		return fmt.Errorf("update channel: %w", err)
 	}
 	if len(channels) == 0 {
-		return errGetChannel
+		return fmt.Errorf("channel: %w", common.ErrNotFound)
 	}
 
 	cha := channels[0]
@@ -149,7 +145,7 @@ func (c *Channel) Update(writer io.Writer) error {
 	call := c.Service.Channels.Update(c.Parts, cha)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errUpdateChannel, err)
+		return fmt.Errorf("update channel: %w", err)
 	}
 
 	return common.PrintResult(

@@ -12,11 +12,6 @@ import (
 	"google.golang.org/api/youtube/v3"
 )
 
-var (
-	errInsertLiveChatBan = errors.New("failed to insert live chat ban")
-	errDeleteLiveChatBan = errors.New("failed to delete live chat ban")
-)
-
 type LiveChatBan struct {
 	common.Fields
 	LiveChatId          string `yaml:"live_chat_id" json:"live_chat_id,omitempty"`
@@ -58,7 +53,7 @@ func (b *LiveChatBan) Insert(writer io.Writer) error {
 	call := b.Service.LiveChatBans.Insert(b.Parts, ban)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertLiveChatBan, err)
+		return fmt.Errorf("insert live chat ban: %w", err)
 	}
 
 	return common.PrintResult(
@@ -74,7 +69,7 @@ func (b *LiveChatBan) Delete(writer io.Writer) (errs error) {
 		call := b.Service.LiveChatBans.Delete(id)
 		err := call.Do()
 		if err != nil {
-			errs = errors.Join(errs, errDeleteLiveChatBan, err)
+			errs = errors.Join(errs, fmt.Errorf("delete live chat ban %s: %w", id, err))
 			continue
 		}
 

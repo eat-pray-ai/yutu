@@ -4,14 +4,12 @@
 package abuseReport
 
 import (
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/eat-pray-ai/yutu/pkg/common"
 	"google.golang.org/api/youtube/v3"
 )
-
-var errInsertAbuseReport = errors.New("failed to insert abuse report")
 
 type AbuseReport struct {
 	common.Fields
@@ -66,7 +64,7 @@ func (r *AbuseReport) Insert(writer io.Writer) error {
 	call := r.Service.AbuseReports.Insert(r.Parts, report)
 	res, err := call.Do()
 	if err != nil {
-		return errors.Join(errInsertAbuseReport, err)
+		return fmt.Errorf("insert abuse report: %w", err)
 	}
 
 	return common.PrintResult(
