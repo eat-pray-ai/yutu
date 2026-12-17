@@ -12,13 +12,13 @@ Go CLI + MCP server + Agent for YouTube.
 
 ## Directory Index
 
-| Directory                       | Description                                   |
-| ------------------------------- | --------------------------------------------- |
-| [cmd/](cmd/AGENTS.md)           | CLI command definitions and MCP tool bindings |
-| [pkg/](pkg/AGENTS.md)           | Core domain logic and shared infrastructure   |
+| Directory                       | Description                                     |
+| ------------------------------- | ----------------------------------------------- |
+| [cmd/](cmd/AGENTS.md)           | CLI command definitions and MCP tool bindings   |
+| [pkg/](pkg/AGENTS.md)           | Core domain logic and shared infrastructure     |
 | [internal/](internal/AGENTS.md) | Internal tools (cmdtestgen, prehooks, skillgen) |
-| [scripts/](scripts/AGENTS.md)   | Utility scripts and smoke tests               |
-| [docs/](docs)                   | Project documentation                         |
+| [scripts/](scripts/AGENTS.md)   | Utility scripts and smoke tests                 |
+| [docs/](docs)                   | Project documentation                           |
 
 ## Documentation
 

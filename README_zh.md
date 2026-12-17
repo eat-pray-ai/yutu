@@ -279,10 +279,10 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 yutu is a CLI, MCP server, and AI Agent that automates your YouTube workflows from the terminal or any AI Agent.
 
 Environment variables:
-  YUTU_CLIENT        Path/Base64/JSON of OAuth client secret (default: ~/.config/yutu/client_secret.json)
-  YUTU_TOKEN         Path/Base64/JSON/access token of OAuth token (default: ~/.config/yutu/youtube.token.json)
-  YUTU_ROOT          Root directory for file resolution (default: current working directory)
-  YUTU_LOG_LEVEL     Log level: DEBUG, INFO, WARN, ERROR (default: INFO)
+  YUTU_CLIENT      Path/Base64/JSON of OAuth client secret (default: ~/.config/yutu/client_secret.json)
+  YUTU_TOKEN       Path/Base64/JSON/access token of OAuth token (default: ~/.config/yutu/youtube.token.json)
+  YUTU_ROOT        Root directory for file resolution (default: current working directory)
+  YUTU_LOG_LEVEL   Log level: DEBUG, INFO, WARN, ERROR (default: INFO)
 
 Usage:
   yutu [flags]
