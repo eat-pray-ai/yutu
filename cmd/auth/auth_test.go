@@ -118,9 +118,14 @@ func TestAuthCmd_RegistrationAndFlags(t *testing.T) {
 		assertFlag(sub, "inherited", "client", "c", auth.DefaultClientFile)
 		assertFlag(sub, "inherited", "token", "t", auth.DefaultTokenFile)
 	}
-	if want := []string{"login", "logout", "status"}; !slices.Equal(subNames, want) {
+	if want := []string{"login", "logout", "setup", "status"}; !slices.Equal(subNames, want) {
 		t.Fatalf("auth subcommands = %v, want %v", subNames, want)
 	}
+
+	setupCmd, _, _ := authCmd.Find([]string{"setup"})
+	assertFlag(setupCmd, "local", "project", "p", "")
+	assertFlag(setupCmd, "local", "login", "l", "false")
+	assertFlag(setupCmd, "local", "dry-run", "", "false")
 
 	loginCmd, _, _ := authCmd.Find([]string{"login"})
 	assertFlag(loginCmd, "local", "browser", "b", "true")
@@ -456,6 +461,58 @@ func TestAuthCmd_PersistentFlagsResolveAcrossSubcommands(t *testing.T) {
 		}
 		if _, statErr := os.Stat(absTok); !errors.Is(statErr, os.ErrNotExist) {
 			t.Errorf("expected custom token file %q to be removed, stat err = %v", absTok, statErr)
+		}
+	})
+}
+
+func TestAuthSetup(t *testing.T) {
+	t.Run("dry-run falls back cleanly when gcloud is not on PATH", func(t *testing.T) {
+		cfgDir, _ := setupIsolatedAuthEnv(t)
+		t.Setenv("PATH", t.TempDir())
+
+		_, stderr, err := runAuthCommand(t, "", "setup", "--project", "demo-proj", "--dry-run")
+		if err != nil {
+			t.Fatalf("setup --dry-run error = %v", err)
+		}
+		wantClient := filepath.Join(cfgDir, auth.DefaultClientFile)
+		for _, want := range []string{
+			"DRY RUN",
+			"gcloud CLI not found",
+			"https://console.cloud.google.com/apis/credentials?project=demo-proj",
+			wantClient,
+		} {
+			if !strings.Contains(stderr, want) {
+				t.Errorf("stderr missing %q:\n%s", want, stderr)
+			}
+		}
+	})
+
+	t.Run("interactive fallback saves encrypted client_secret.json", func(t *testing.T) {
+		cfgDir, _ := setupIsolatedAuthEnv(t)
+		t.Setenv("PATH", t.TempDir())
+
+		origInteractive := utils.IsInteractive
+		utils.IsInteractive = func(v any) bool {
+			_, isReader := v.(*strings.Reader)
+			return isReader
+		}
+		t.Cleanup(func() { utils.IsInteractive = origInteractive })
+
+		stdin := "\ncmd-cid.apps.googleusercontent.com\ncmd-secret\n"
+		stdout, _, err := runAuthCommand(t, stdin, "setup")
+		if err != nil {
+			t.Fatalf("interactive setup error = %v", err)
+		}
+		wantClient := filepath.Join(cfgDir, auth.DefaultClientFile)
+		if !strings.Contains(stdout, wantClient) {
+			t.Errorf("stdout missing %q:\n%s", wantClient, stdout)
+		}
+		raw, err := os.ReadFile(wantClient)
+		if err != nil {
+			t.Fatalf("ReadFile(%q) error = %v", wantClient, err)
+		}
+		if !utils.IsEncrypted(raw) {
+			t.Errorf("expected %q to be encrypted", wantClient)
 		}
 	})
 }

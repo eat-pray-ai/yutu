@@ -6,6 +6,7 @@ go_library(
         "auth.go",
         "login.go",
         "logout.go",
+        "setup.go",
         "status.go",
     ],
     importpath = "github.com/eat-pray-ai/yutu/cmd/auth",

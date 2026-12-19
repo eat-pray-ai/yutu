@@ -62,6 +62,7 @@ func newAuthCmd() *cobra.Command {
 
 	opts.bindFlags(c)
 	c.AddCommand(
+		newSetupCmd(&opts),
 		newLoginCmd(&opts),
 		newStatusCmd(&opts),
 		newLogoutCmd(&opts),
