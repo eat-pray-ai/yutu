@@ -4,6 +4,7 @@
 package utils
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
 	"errors"
@@ -450,6 +451,56 @@ func TestIsRemoteOrHeadless(t *testing.T) {
 			t.Setenv("WAYLAND_DISPLAY", tt.wayland)
 			if got := IsRemoteOrHeadless(); got != tt.want {
 				t.Errorf("IsRemoteOrHeadless() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestPrompt(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr error
+	}{
+		{name: "trims whitespace", input: "  hello  \n", want: "hello"},
+		{name: "empty EOF", input: "", wantErr: io.EOF},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			got, err := Prompt(bufio.NewScanner(strings.NewReader(tt.input)), &out, "Name: ")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Prompt() error = %v, want %v", err, tt.wantErr)
+			}
+			if got != tt.want || out.String() != "Name: " {
+				t.Errorf("Prompt() = (%q, out=%q), want (%q, %q)", got, out.String(), tt.want, "Name: ")
+			}
+		})
+	}
+}
+
+func TestPromptYesNo(t *testing.T) {
+	tests := []struct {
+		name       string
+		input      string
+		defaultYes bool
+		want       bool
+	}{
+		{"empty uses defaultYes true", "\n", true, true},
+		{"empty uses defaultYes false", "\n", false, false},
+		{"yes input", "yes\n", false, true},
+		{"no input", "N\n", true, false},
+		{"retries invalid input", "maybe\ny\n", false, true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			got, err := PromptYesNo(bufio.NewScanner(strings.NewReader(tt.input)), &out, "Continue?", tt.defaultYes)
+			if err != nil || got != tt.want {
+				t.Fatalf("PromptYesNo(%q) = (%v, %v), want (%v, nil)", tt.input, got, err, tt.want)
 			}
 		})
 	}

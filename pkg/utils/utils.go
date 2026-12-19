@@ -247,3 +247,37 @@ func IsRemoteOrHeadless() bool {
 		os.Getenv("DISPLAY") == "" &&
 		os.Getenv("WAYLAND_DISPLAY") == ""
 }
+
+func Prompt(scanner *bufio.Scanner, out io.Writer, label string) (string, error) {
+	_, _ = fmt.Fprint(out, label)
+	if !scanner.Scan() {
+		if err := scanner.Err(); err != nil {
+			return "", err
+		}
+		return "", io.EOF
+	}
+	return strings.TrimSpace(scanner.Text()), nil
+}
+
+func PromptYesNo(scanner *bufio.Scanner, out io.Writer, question string, defaultYes bool) (bool, error) {
+	hint := "[y/N]"
+	if defaultYes {
+		hint = "[Y/n]"
+	}
+	for {
+		ans, err := Prompt(scanner, out, fmt.Sprintf("%s %s: ", question, hint))
+		if err != nil {
+			return false, err
+		}
+		switch strings.ToLower(ans) {
+		case "":
+			return defaultYes, nil
+		case "y", "yes":
+			return true, nil
+		case "n", "no":
+			return false, nil
+		default:
+			_, _ = fmt.Fprintln(out, "Please answer 'y' or 'n'.")
+		}
+	}
+}
