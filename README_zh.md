@@ -40,6 +40,19 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 
 ## 前提条件
 
+需要一个 [Google Cloud Platform](https://console.cloud.google.com/) 账户。
+
+### 交互式配置（推荐）
+
+运行配置向导，按提示完成项目配置与凭据保存（已安装 [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) 时自动操作，未安装则引导您在 Google Cloud Console 中手动完成）：
+
+```shell
+❯ yutu auth setup        # 创建或选择 GCP 项目、启用 YouTube API 并保存 client_secret.json
+❯ yutu auth login        # 登录授权（也可直接运行 yutu auth setup --login）
+```
+
+### 手动配置（Google Cloud Console）
+
 开始之前，您需要在 [Google Cloud Platform](https://console.cloud.google.com/) 上创建一个账户来新建**项目**，并为该项目启用以下 API，位置在 `APIs & Services -> Enable APIs and services -> + ENABLE APIS AND SERVICES`:
 
 - [YouTube Data API v3（必需）](https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview)

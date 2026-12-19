@@ -30,21 +30,13 @@ Go CLI + MCP server + Agent for YouTube.
 
 ## Conventions
 
-- **Secrets**: `client_secret.json` and `youtube.token.json` default to `~/.config/yutu/` (or `$XDG_CONFIG_HOME/yutu/`), encrypted at rest with AES-256-GCM (OS keyring with key-file fallback), falling back to CWD for legacy setups. Override via `YUTU_CLIENT` / `YUTU_TOKEN` or manage with `yutu auth login|status|logout`.
-- **Build System**: Bazel is primary, standard Go tools also work.
-- **BUILD.bazel files are auto-generated** — do NOT create or edit them manually. Run `bazel run //:gazelle` to regenerate.
-- After changing dependencies: `bazel run @rules_go//go -- mod tidy -v && bazel mod tidy`.
-- **Keep `AGENTS.md` in sync**: Whenever you change directory layout, conventions, commands, scripts, tools, or shared helpers, update the root `AGENTS.md` and any affected subdirectory `AGENTS.md` in the same change.
-- See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list of useful build/test/release commands.
-
-## Adding a New YouTube Resource
-
-Every new resource package under `cmd/` must also be registered in:
-
-- **`cmd/resources/resources.go`** — add a blank import (`_ "github.com/eat-pray-ai/yutu/cmd/<resource>"`).
-
-Then regenerate generated files and build definitions:
-
-- Run `go run ./internal/tools/skillgen` (or `bazel run //internal/tools/skillgen`) to regenerate Agent instruction and Skill.
-- Run `go run ./internal/tools/cmdtestgen` (or `bazel run //internal/tools/cmdtestgen`) to regenerate smoke tests (`scripts/command-test.sh`).
-- Run `bazel run //:gazelle` to regenerate `BUILD.bazel` files.
+- **Read first**: Read the relevant subdirectory `AGENTS.md` before editing code there, and read [docs/HOW_TO_TEST.md](docs/HOW_TO_TEST.md) before writing or modifying tests.
+- **Reuse & idiomatic design**: Check `pkg/utils/`, `pkg/common/`, and existing package types before adding new helpers or types. Use `With<Name>()` functional options in `pkg/`. Keep CLI flags and APIs minimal and focused on `yutu`.
+- **Keep docs in sync**: Update `README.md`, `README_zh.md`, and `internal/tools/skillgen/setup.md` together when user-facing setup/usage changes, and keep affected `AGENTS.md` files in sync with layout or convention changes.
+- **Generated files — do NOT hand-edit**:
+  - `BUILD.bazel`: regenerate with `bazel run //:gazelle`.
+  - Smoke tests (`scripts/command-test.sh`): regenerate with `go run ./internal/tools/cmdtestgen` when CLI commands change.
+  - Agent instruction & Skill: regenerate with `go run ./internal/tools/skillgen` when commands or `setup.md` change.
+- **Build & dependencies**: Bazel is primary (standard Go tools also work). After changing dependencies, run `bazel run @rules_go//go -- mod tidy -v && bazel mod tidy`.
+- **Adding a YouTube resource**: Register `cmd/<resource>` via blank import in `cmd/resources/resources.go`, then run `skillgen`, `cmdtestgen`, and `gazelle`.
+- See [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) for the full list of build, test, and release commands.

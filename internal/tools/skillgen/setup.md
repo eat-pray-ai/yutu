@@ -6,7 +6,18 @@ Before using any yutu skill, you need to install `yutu` and configure YouTube AP
 
 ## Prerequisites
 
-An account on [Google Cloud Platform](https://console.cloud.google.com/) is required. Set up the following:
+An account on [Google Cloud Platform](https://console.cloud.google.com/) is required.
+
+### Interactive setup (recommended)
+
+Run the setup wizard to configure your GCP project and OAuth credentials (uses [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) if installed, or walks you through the Google Cloud Console):
+
+```bash
+yutu auth setup        # configure GCP project, enable YouTube APIs, and save client_secret.json
+yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
+```
+
+### Manual setup (Google Cloud Console)
 
 1. **Create a GCP Project** and enable these APIs under `APIs & Services -> Enable APIs and services`:
    - [YouTube Data API v3](https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview) (Required)
