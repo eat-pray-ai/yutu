@@ -4,6 +4,7 @@
 package auth
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"encoding/json/v2"
@@ -66,6 +67,7 @@ type svc struct {
 	timeout      time.Duration
 	in           io.Reader
 	out          io.Writer
+	errOut       io.Writer
 	openURLFunc  func(string) error
 	onAuthURL    func(string)
 	codeProvider func(ctx context.Context, authURL, redirectURL string) (string, error)
@@ -73,15 +75,21 @@ type svc struct {
 	interactive  bool
 	saveClient   bool
 	forceLogin   bool
-
-	ctx   context.Context
-	state string
+	project      string
+	projectQuery string
+	dryRun       bool
+	gcloudBin    string
+	runCmd       func(args ...string) ([]byte, error)
+	ctx          context.Context
+	state        string
+	scanner      *bufio.Scanner
 }
 
 type Svc interface {
 	GetService() (*youtube.Service, error)
 	Status() (*Status, error)
 	Logout() error
+	Setup() error
 }
 
 type Option func(*svc)
@@ -93,8 +101,10 @@ func NewY2BService(opts ...Option) Svc {
 		timeout:     defaultCallbackTimeout,
 		in:          os.Stdin,
 		out:         os.Stdout,
+		errOut:      os.Stderr,
 		browser:     true,
 		interactive: true,
+		gcloudBin:   "gcloud",
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -118,6 +128,42 @@ func WithIO(in io.Reader, out io.Writer) Option {
 	return func(s *svc) {
 		s.in = in
 		s.out = cmp.Or(out, io.Discard)
+	}
+}
+
+func WithErrOut(errOut io.Writer) Option {
+	return func(s *svc) {
+		s.errOut = cmp.Or(errOut, io.Discard)
+	}
+}
+
+func WithProject(project string) Option {
+	return func(s *svc) {
+		s.project = strings.TrimSpace(project)
+		s.projectQuery = ""
+		if s.project != "" {
+			s.projectQuery = "?project=" + url.QueryEscape(s.project)
+		}
+	}
+}
+
+func WithDryRun(dryRun bool) Option {
+	return func(s *svc) {
+		s.dryRun = dryRun
+	}
+}
+
+func WithGCloud(bin string) Option {
+	return func(s *svc) {
+		if trimmed := strings.TrimSpace(bin); trimmed != "" {
+			s.gcloudBin = trimmed
+		}
+	}
+}
+
+func withRunCmd(fn func(args ...string) ([]byte, error)) Option {
+	return func(s *svc) {
+		s.runCmd = fn
 	}
 }
 
@@ -261,7 +307,7 @@ func WithOAuthClient(client string, fsys fs.FS) Option {
 		in, err := loadAuthInput(explicit, DefaultClientFile, fromEnv, fsys)
 		s.clientMeta = sourceMeta{
 			source:    in.source,
-			path:      in.path,
+			path:      cmp.Or(in.path, filepath.Join(utils.ConfigDir(), DefaultClientFile)),
 			encrypted: in.encrypted,
 		}
 		if err != nil {

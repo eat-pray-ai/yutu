@@ -14,6 +14,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 )
@@ -60,11 +61,15 @@ func TestNewY2BService(t *testing.T) {
 			timeout:     defaultCallbackTimeout,
 			browser:     true,
 			interactive: true,
+			gcloudBin:   "gcloud",
 			ctx:         t.Context(),
 			in:          reader,
 			out:         writer,
+			errOut:      os.Stderr,
 		}
 	}
+
+	defaultClientPath := filepath.Join(utils.ConfigDir(), DefaultClientFile)
 
 	tests := []struct {
 		name string
@@ -79,7 +84,7 @@ func TestNewY2BService(t *testing.T) {
 				WithToken(tokenJSON, mockFS),
 				WithIO(reader, writer),
 			},
-			want: wantSvc(sourceMeta{source: "inline"}, sourceMeta{source: "inline"}),
+			want: wantSvc(sourceMeta{source: "inline", path: defaultClientPath}, sourceMeta{source: "inline"}),
 		},
 		{
 			name: "with all options - Base64",
@@ -89,7 +94,7 @@ func TestNewY2BService(t *testing.T) {
 				WithToken(tokenB64, mockFS),
 				WithIO(reader, writer),
 			},
-			want: wantSvc(sourceMeta{source: "inline"}, sourceMeta{source: "inline"}),
+			want: wantSvc(sourceMeta{source: "inline", path: defaultClientPath}, sourceMeta{source: "inline"}),
 		},
 		{
 			name: "with all options - file",
@@ -112,9 +117,11 @@ func TestNewY2BService(t *testing.T) {
 				timeout:     defaultCallbackTimeout,
 				browser:     true,
 				interactive: true,
+				gcloudBin:   "gcloud",
 				ctx:         t.Context(),
 				in:          os.Stdin,
 				out:         os.Stdout,
+				errOut:      os.Stderr,
 			},
 		},
 	}

@@ -5,6 +5,7 @@ go_library(
     srcs = [
         "auth.go",
         "service.go",
+        "setup.go",
         "verifier.go",
     ],
     embedsrcs = ["authorized.html"],
@@ -28,6 +29,7 @@ go_test(
         "auth_test.go",
         "config_test.go",
         "service_test.go",
+        "setup_test.go",
         "verifier_test.go",
     ],
     embed = [":auth"],
