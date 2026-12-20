@@ -3,8 +3,8 @@ module github.com/eat-pray-ai/yutu
 go 1.27.4
 
 require (
-	github.com/eat-pray-ai/cobra-mcp v0.5.0
-	github.com/google/jsonschema-go v0.4.3
+	github.com/eat-pray-ai/cobra-mcp v0.5.1
+	github.com/google/jsonschema-go v0.4.4
 	github.com/jedib0t/go-pretty/v6 v6.9.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/savioxavier/termlink v1.4.3
@@ -98,7 +98,7 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 // indirect
