@@ -478,7 +478,7 @@ func TestAuthSetup(t *testing.T) {
 		for _, want := range []string{
 			"DRY RUN",
 			"gcloud CLI not found",
-			"https://console.cloud.google.com/apis/credentials?project=demo-proj",
+			"https://console.cloud.google.com/auth/clients?project=demo-proj",
 			wantClient,
 		} {
 			if !strings.Contains(stderr, want) {

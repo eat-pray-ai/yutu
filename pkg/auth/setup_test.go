@@ -63,8 +63,9 @@ func TestSvc_Setup(t *testing.T) {
 		for _, want := range []string{
 			"gcloud CLI not found",
 			"https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview?project=my-yt-proj",
-			"https://console.cloud.google.com/apis/credentials/consent?project=my-yt-proj",
-			"https://console.cloud.google.com/apis/credentials?project=my-yt-proj",
+			"https://console.cloud.google.com/auth/overview?project=my-yt-proj",
+			"https://console.cloud.google.com/auth/audience?project=my-yt-proj",
+			"https://console.cloud.google.com/auth/clients?project=my-yt-proj",
 			"Test users",
 			"Desktop app",
 		} {
@@ -171,6 +172,9 @@ func TestSvc_Setup(t *testing.T) {
 		wantEnable := []string{"services", "enable", youtubeDataAPI, youtubeAnalyticsAPI, "--project", "yutu-new-proj"}
 		if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, wantEnable) }) {
 			t.Errorf("gcloud calls = %v, want %v", calls, wantEnable)
+		}
+		if s.clientErr != nil {
+			t.Errorf("clientErr = %v, want nil after saving client secret", s.clientErr)
 		}
 		if s.oauthConfig == nil || s.oauthConfig.ClientID != "imported-cid.apps.googleusercontent.com" {
 			t.Errorf("saved oauthConfig = %+v", s.oauthConfig)

@@ -23,11 +23,12 @@ const (
 	youtubeAnalyticsAPI = "youtubeanalytics.googleapis.com"
 	youtubeReportingAPI = "youtubereporting.googleapis.com"
 
-	gcloudInstallURL      = "https://cloud.google.com/sdk/docs/install"
-	gcpCreateProjectURL   = "https://console.cloud.google.com/projectcreate"
-	gcpConsentBaseURL     = "https://console.cloud.google.com/apis/credentials/consent"
-	gcpCredentialsBaseURL = "https://console.cloud.google.com/apis/credentials"
-	gcpDataAPIURL         = "https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview"
+	gcloudInstallURL    = "https://cloud.google.com/sdk/docs/install"
+	gcpCreateProjectURL = "https://console.cloud.google.com/projectcreate"
+	gcpAuthOverviewURL  = "https://console.cloud.google.com/auth/overview"
+	gcpAuthAudienceURL  = "https://console.cloud.google.com/auth/audience"
+	gcpAuthClientsURL   = "https://console.cloud.google.com/auth/clients"
+	gcpDataAPIURL       = "https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview"
 )
 
 // Setup runs the interactive `yutu auth setup` wizard (gcloud + manual Console fallback).
@@ -336,14 +337,17 @@ func (s *svc) printManualGuide() {
 func (s *svc) printOAuthSteps() {
 	_, _ = fmt.Fprintf(
 		s.errOut,
-		"\nOAuth setup in Google Cloud Console:\n"+
-			"  - Consent screen: %s%s\n"+
-			"    Choose External and add your Google account under Test users.\n"+
-			"  - Credentials:    %s%s\n"+
-			"    Click Create Credentials -> OAuth client ID -> Desktop app, then download JSON.\n"+
-			"  - Save location:  %s\n\n",
-		gcpConsentBaseURL, s.projectQuery,
-		gcpCredentialsBaseURL, s.projectQuery,
+		"\nOAuth setup in Google Cloud Console (Google Auth Platform):\n"+
+			"  - Overview:      %s%s\n"+
+			"    Click Get started -> set App name & email -> Audience: External -> Create.\n"+
+			"  - Audience:      %s%s\n"+
+			"    Add your Google account under Test users.\n"+
+			"  - Clients:       %s%s\n"+
+			"    Click Create client -> Desktop app -> Create, then download JSON (or copy Client ID & Secret).\n"+
+			"  - Save location: %s\n\n",
+		gcpAuthOverviewURL, s.projectQuery,
+		gcpAuthAudienceURL, s.projectQuery,
+		gcpAuthClientsURL, s.projectQuery,
 		s.clientMeta.path,
 	)
 }
