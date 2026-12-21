@@ -37,17 +37,11 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		wantToken    string
 	}{
 		{
-			name:         "prefers ConfigDir over CWD",
+			name:         "reads from ConfigDir and ignores CWD",
 			writeCfg:     true,
 			writeCwd:     true,
 			wantClientID: "from-config-dir",
 			wantToken:    "token-from-config-dir",
-		},
-		{
-			name:         "falls back to CWD when ConfigDir is empty",
-			writeCwd:     true,
-			wantClientID: "from-cwd",
-			wantToken:    "token-from-cwd",
 		},
 		{
 			name:         "env vars override ConfigDir",
@@ -99,11 +93,18 @@ func TestSvc_ConfigDirResolution(t *testing.T) {
 		})
 	}
 
-	t.Run("returns clear error when client secret missing everywhere", func(t *testing.T) {
+	t.Run("ignores CWD files when ConfigDir is empty", func(t *testing.T) {
 		cfgDir := isolateAuthEnv(t)
-		s := NewY2BService(WithContext(t.Context()), WithOAuthClient("", fstest.MapFS{})).(*svc)
+		cwdFS := fstest.MapFS{
+			DefaultClientFile: &fstest.MapFile{Data: []byte(cwdClient)},
+			DefaultTokenFile:  &fstest.MapFile{Data: []byte(cwdToken)},
+		}
+		s := NewY2BService(WithContext(t.Context()), WithOAuthClient("", cwdFS), WithToken("", cwdFS)).(*svc)
 		if s.clientErr == nil || !strings.Contains(s.clientErr.Error(), cfgDir) {
 			t.Errorf("clientErr = %v, want error mentioning %q", s.clientErr, cfgDir)
+		}
+		if s.token != nil {
+			t.Errorf("token = %+v, want nil (CWD should not be auto-detected)", s.token)
 		}
 	})
 

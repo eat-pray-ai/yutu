@@ -1157,15 +1157,18 @@ func TestSvc_Logout(t *testing.T) {
 			t.Errorf("revoked token = %q, want refresh-to-revoke", revokedToken)
 		}
 		outStr := out.String()
-		for _, want := range []string{"Token revoked: true", explicitTokPath, cfgTokPath, cwdTokPath} {
+		for _, want := range []string{"Token revoked: true", explicitTokPath, cfgTokPath} {
 			if !strings.Contains(outStr, want) {
 				t.Errorf("Logout() output missing %q:\n%s", want, outStr)
 			}
 		}
-		for _, p := range []string{explicitTokPath, cfgTokPath, cwdTokPath} {
+		for _, p := range []string{explicitTokPath, cfgTokPath} {
 			if _, statErr := os.Stat(p); !errors.Is(statErr, os.ErrNotExist) {
 				t.Errorf("expected %q to be deleted, stat err = %v", p, statErr)
 			}
+		}
+		if _, statErr := os.Stat(cwdTokPath); statErr != nil {
+			t.Errorf("expected CWD token %q untouched, stat err = %v", cwdTokPath, statErr)
 		}
 		if _, statErr := os.Stat(cfgClientPath); statErr != nil {
 			t.Errorf("expected encrypted client secret preserved, stat err = %v", statErr)

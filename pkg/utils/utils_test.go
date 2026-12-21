@@ -369,7 +369,7 @@ func TestResolveCredential(t *testing.T) {
 		return c
 	}
 
-	t.Run("prefers ConfigDir over CWD and falls back to CWD", func(t *testing.T) {
+	t.Run("always resolves default to ConfigDir even when CWD has file", func(t *testing.T) {
 		xdg := t.TempDir()
 		cwdDir := t.TempDir()
 		t.Setenv("XDG_CONFIG_HOME", xdg)
@@ -378,18 +378,14 @@ func TestResolveCredential(t *testing.T) {
 
 		cfgDir := filepath.Join(xdg, "yutu")
 		wantCfg := filepath.Join(cfgDir, "client_secret.json")
-		got, err := ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
-		if err != nil || got != wantCfg {
-			t.Fatalf("neither exists: got (%q, %v), want (%q, nil)", got, err, wantCfg)
-		}
 
 		cwdFile := filepath.Join(cwdDir, "client_secret.json")
 		if err := os.WriteFile(cwdFile, []byte(`{}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got, err = ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
-		if err != nil || got != cwdFile {
-			t.Fatalf("only CWD: got (%q, %v), want (%q, nil)", got, err, cwdFile)
+		got, err := ResolveCredential(newCmd("", false), "client", "YUTU_CLIENT", "client_secret.json")
+		if err != nil || got != wantCfg {
+			t.Fatalf("only CWD: got (%q, %v), want (%q, nil)", got, err, wantCfg)
 		}
 
 		if err := os.MkdirAll(cfgDir, 0o700); err != nil {

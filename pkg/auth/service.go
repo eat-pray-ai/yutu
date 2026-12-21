@@ -35,7 +35,7 @@ const (
 
 	ClientUsage = "Path to client secret file, or Base64 encoded string, or JSON string (env: YUTU_CLIENT)"
 	TokenUsage  = "Path to token file, Base64, JSON, or access token (env: YUTU_TOKEN)"
-	authHint    = "Please configure client secret as described in https://github.com/eat-pray-ai/yutu#prerequisites"
+	authHint    = "Run `yutu auth setup` or see https://github.com/eat-pray-ai/yutu#prerequisites"
 
 	readTokenFailed        = "read token"
 	readClientFailed       = "read client secret"
@@ -292,10 +292,8 @@ func loadAuthInput(explicit, defaultFile string, fromEnv bool, fsys fs.FS) (auth
 	}
 
 	cfgPath := filepath.Join(utils.ConfigDir(), defaultFile)
-	for _, candidate := range []string{cfgPath, defaultFile} {
-		if in, readErr := readAuthFile(candidate, fsys); !errors.Is(readErr, fs.ErrNotExist) {
-			return in, readErr
-		}
+	if in, readErr := readAuthFile(cfgPath, fsys); !errors.Is(readErr, fs.ErrNotExist) {
+		return in, readErr
 	}
 	return authInput{source: "missing"}, os.ErrNotExist
 }
@@ -314,7 +312,7 @@ func WithOAuthClient(client string, fsys fs.FS) Option {
 			switch {
 			case errors.Is(err, os.ErrNotExist) && explicit == "":
 				s.clientErr = fmt.Errorf(
-					"%s: %s not found in %s or current directory",
+					"%s: %s not found in %s",
 					readClientFailed, DefaultClientFile, utils.ConfigDir(),
 				)
 			case in.path != "":
@@ -334,6 +332,7 @@ func WithOAuthClient(client string, fsys fs.FS) Option {
 		}
 		s.oauthConfig = cfg
 		s.clientData = []byte(in.content)
+		s.clientErr = nil
 	}
 }
 
@@ -355,6 +354,7 @@ func WithToken(token string, fsys fs.FS) Option {
 				return
 			}
 			s.token = &tok
+			s.tokenErr = nil
 			return
 		}
 		if errors.Is(err, os.ErrNotExist) {

@@ -465,9 +465,6 @@ func (s *svc) Logout() error {
 	if s.tokenMeta.source == "file" && s.tokenMeta.path != "" {
 		candidates = append(candidates, s.tokenMeta.path)
 	}
-	if cwdTok, err := filepath.Abs(DefaultTokenFile); err == nil {
-		candidates = append(candidates, cwdTok)
-	}
 
 	var errs error
 	var removedFiles []string

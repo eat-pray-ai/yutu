@@ -167,16 +167,7 @@ func ResolveCredential(c *cobra.Command, flag, env, value string) (string, error
 		if envVal := os.Getenv(env); envVal != "" {
 			value = envVal
 		} else if value != "" {
-			cfgPath := filepath.Join(ConfigDir(), value)
-			if info, err := os.Stat(cfgPath); err == nil && !info.IsDir() {
-				return cfgPath, nil
-			}
-			if abs, err := filepath.Abs(value); err == nil {
-				if info, err := os.Stat(abs); err == nil && !info.IsDir() {
-					return abs, nil
-				}
-			}
-			return cfgPath, nil
+			return filepath.Join(ConfigDir(), value), nil
 		}
 	}
 	if strings.TrimSpace(value) == "" {
