@@ -95,7 +95,7 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 }
 ```
 
-默认情况下，`yutu` 会从 `~/.config/yutu` 读取 `client_secret.json` 和 `youtube.token.json`（回退到当前目录），`--client/-c` 和 `--token/-t` 标志仅在 `auth` 和 `mcp setup` 子命令中可用。要在所有子命令中修改默认配置，请设置这些环境变量：
+默认情况下，`yutu` 会从 `~/.config/yutu` 读取 `client_secret.json` 和 `youtube.token.json`，`--client/-c` 和 `--token/-t` 标志仅在 `auth` 和 `mcp setup` 子命令中可用。要在所有子命令中修改默认配置，请设置这些环境变量：
 
 ```shell
 ❯ export YUTU_CLIENT=client_secret.json

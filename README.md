@@ -94,7 +94,7 @@ yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
    }
    ```
 
-By default, `yutu` reads `client_secret.json` and `youtube.token.json` from `~/.config/yutu` (falling back to the current directory); `--client/-c` and `--token/-t` flags are available only in `auth` and `mcp setup` subcommands. To modify the default in all subcommands, set these environment variables.
+By default, `yutu` reads `client_secret.json` and `youtube.token.json` from `~/.config/yutu`; `--client/-c` and `--token/-t` flags are available only in `auth` and `mcp setup` subcommands. To modify the default in all subcommands, set these environment variables.
 
 ### Global Environment Variables
 
