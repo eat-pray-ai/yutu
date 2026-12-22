@@ -15,7 +15,7 @@ require (
 	golang.org/x/term v0.49.0
 	google.golang.org/adk/v2 v2.9.0
 	google.golang.org/api v0.317.0
-	google.golang.org/genai v1.80.0
+	google.golang.org/genai v1.84.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
