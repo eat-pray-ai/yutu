@@ -46,9 +46,9 @@ An account on [Google Cloud Platform](https://console.cloud.google.com/) is requ
 
 Run the setup wizard to configure your GCP project and OAuth credentials (uses [`gcloud` CLI](https://cloud.google.com/sdk/docs/install) if installed, or walks you through the Google Cloud Console):
 
-```bash
-yutu auth setup        # configure GCP project, enable YouTube APIs, and save client_secret.json
-yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
+```shell
+❯ yutu auth setup        # configure GCP project, enable YouTube APIs, and save client_secret.json
+❯ yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
 ```
 
 ### Manual setup (Google Cloud Console)
@@ -57,10 +57,11 @@ yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
    - [YouTube Data API v3](https://console.cloud.google.com/apis/api/youtube.googleapis.com/overview) (Required)
    - [YouTube Analytics API](https://console.cloud.google.com/apis/api/youtubeanalytics.googleapis.com/overview) (Optional)
    - [YouTube Reporting API](https://console.cloud.google.com/apis/api/youtubereporting.googleapis.com/overview) (Optional)
-2. **Create OAuth credentials**:
-   - Go to `APIs & Services -> OAuth consent screen`, create a consent screen with yourself as a test user
-   - Go to `Credentials -> Create Credentials -> OAuth Client ID`, select `Desktop app`
-   - Download the credential file and save it as `client_secret.json`, it should look like
+2. **Create OAuth credentials** in **Google Auth Platform**:
+   - Go to [Overview](https://console.cloud.google.com/auth/overview) -> **Get started** -> set App name & email -> Audience: **External** -> **Create**
+   - Go to [Audience](https://console.cloud.google.com/auth/audience) -> add your Google account under **Test users**
+   - Go to [Clients](https://console.cloud.google.com/auth/clients) -> **Create client** -> select **Desktop app** -> **Create**
+   - Download the credential JSON and save it to `~/.config/yutu/client_secret.json`, it should look like
 
    ```json
    {
@@ -78,8 +79,8 @@ yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
 
 3. **Authenticate**:
 
-   ```bash
-   yutu auth login --client client_secret.json
+   ```shell
+   ❯ yutu auth login
    ```
 
    A browser window will open for you to grant YouTube access. After granting permission, a token is saved to `~/.config/yutu/youtube.token.json`.
@@ -141,8 +142,8 @@ There are two actions available for yutu, one is for general purpose and the oth
 ❯ docker pull eatprayai/yutu:latest
 
 ❯ docker run --rm ghcr.io/eat-pray-ai/yutu:latest
-# make sure client_secret.json is in the current directory
-❯ docker run --rm -it -u $(id -u):$(id -g) -v $(pwd):/app -p 8216:8216 ghcr.io/eat-pray-ai/yutu:latest
+# make sure client_secret.json is in the current directory (or mount ~/.config/yutu)
+❯ docker run --rm -it -u $(id -u):$(id -g) -v $(pwd):/app -e YUTU_CLIENT=/app/client_secret.json -e YUTU_TOKEN=/app/youtube.token.json -p 8216:8216 ghcr.io/eat-pray-ai/yutu:latest
 ```
 
 </details>
@@ -249,8 +250,8 @@ Verify the integrity and provenance of `yutu` using its associated cryptographic
 | `-a, --args`        | Launcher arguments as a single string           | `console`                                  |
 | `-p, --provider`    | LLM provider: `google`, `openai` or `anthropic` | `google`                                   |
 | `-m, --model`       | Model name                                      | `gemini-4-hydrogen`                        |
-| `--apiKey`          | API key for the model provider                  |                                            |
-| `--baseUrl`         | Base URL for the model provider's API endpoint  |                                            |
+| `-k, --apiKey`      | API key for the model provider                  |                                            |
+| `-u, --baseUrl`     | Base URL for the model provider's API endpoint  |                                            |
 | `-i, --instruction` | Override the built-in Agent instruction         | [INSTRUCTION.md](pkg/agent/INSTRUCTION.md) |
 
 ## MCP Server

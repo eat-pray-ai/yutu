@@ -59,9 +59,12 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 - [YouTube Analytics API（可选）](https://console.cloud.google.com/apis/api/youtubeanalytics.googleapis.com/overview)
 - [YouTube Reporting API（可选）](https://console.cloud.google.com/apis/api/youtubereporting.googleapis.com/overview)
 
-启用 API 后，创建一个 `OAuth consent screen`，将您自己设置为测试用户，然后创建一个类型为 `Desktop app` 的 `OAuth Client ID`。
+启用 API 后，在 **Google Auth Platform** 中创建 OAuth 凭据：
 
-将此凭据下载到本地机器，命名为 `client_secret.json`，它应该看起来像这样：
+- 前往 [Overview](https://console.cloud.google.com/auth/overview) -> **Get started** -> 设置应用名称与邮箱 -> Audience 选择 **External** -> **Create**
+- 前往 [Audience](https://console.cloud.google.com/auth/audience) -> 在 **Test users** 中添加您的 Google 账号
+- 前往 [Clients](https://console.cloud.google.com/auth/clients) -> **Create client** -> 选择 **Desktop app** -> **Create**
+- 下载凭据 JSON 并保存到 `~/.config/yutu/client_secret.json`，它应该看起来像这样：
 
 ```json
 {
@@ -80,7 +83,7 @@ Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=11
 要验证此凭据，请运行以下命令：
 
 ```shell
-❯ yutu auth login --client client_secret.json
+❯ yutu auth login
 ```
 
 浏览器窗口将打开，要求您授权访问您的 YouTube 账户。授权后，将生成一个令牌并保存到 `~/.config/yutu/youtube.token.json`。
@@ -149,8 +152,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 ❯ docker pull eatprayai/yutu:latest
 
 ❯ docker run --rm ghcr.io/eat-pray-ai/yutu:latest
-# 确保 client_secret.json 在当前目录中
-❯ docker run --rm -it -u $(id -u):$(id -g) -v $(pwd):/app -p 8216:8216 ghcr.io/eat-pray-ai/yutu:latest
+# 确保 client_secret.json 在当前目录中（或挂载 ~/.config/yutu）
+❯ docker run --rm -it -u $(id -u):$(id -g) -v $(pwd):/app -e YUTU_CLIENT=/app/client_secret.json -e YUTU_TOKEN=/app/youtube.token.json -p 8216:8216 ghcr.io/eat-pray-ai/yutu:latest
 ```
 
 </details>
@@ -257,8 +260,8 @@ yutu 有两个可用的 GitHub Action，一个是通用 action，另一个专用
 | `-a, --args`        | 启动参数（单个字符串）                        | `console`                                  |
 | `-p, --provider`    | LLM 提供商：`google`、`openai` 或 `anthropic` | `google`                                   |
 | `-m, --model`       | 模型名称                                      | `gemini-4-hydrogen`                        |
-| `--apiKey`          | 模型提供商的 API 密钥                         |                                            |
-| `--baseUrl`         | 模型提供商的 API 端点地址                     |                                            |
+| `-k, --apiKey`      | 模型提供商的 API 密钥                         |                                            |
+| `-u, --baseUrl`     | 模型提供商的 API 端点地址                     |                                            |
 | `-i, --instruction` | 覆盖内置的 Agent 指令                         | [INSTRUCTION.md](pkg/agent/INSTRUCTION.md) |
 
 ## MCP 服务器

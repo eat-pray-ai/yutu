@@ -59,7 +59,7 @@
           "isSecret": false,
           "name": "YUTU_LOG_LEVEL",
           "default": "INFO",
-          "choices": ["DEBUG", "INFO", "WARNING", "ERROR"]
+          "choices": ["DEBUG", "INFO", "WARN", "ERROR"]
         }
       ]
     },
@@ -120,7 +120,7 @@
           "isSecret": false,
           "name": "YUTU_LOG_LEVEL",
           "default": "INFO",
-          "choices": ["DEBUG", "INFO", "WARNING", "ERROR"]
+          "choices": ["DEBUG", "INFO", "WARN", "ERROR"]
         }
       ]
     }

@@ -53,7 +53,7 @@ yutu video update --id VIDEO_ID \
   --privacy public --yes
 
 # Set thumbnail
-yutu thumbnail set --file thumbnail.jpg --videoId VIDEO_ID
+yutu thumbnail set --file thumbnail.jpg --videoId VIDEO_ID --yes
 
 # Add to target playlist
 yutu playlistItem insert --kind video \

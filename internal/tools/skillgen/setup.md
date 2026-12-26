@@ -24,15 +24,16 @@ yutu auth login        # sign in with OAuth (or run `yutu auth setup --login`)
    - [YouTube Analytics API](https://console.cloud.google.com/apis/api/youtubeanalytics.googleapis.com/overview) (Optional)
    - [YouTube Reporting API](https://console.cloud.google.com/apis/api/youtubereporting.googleapis.com/overview) (Optional)
 
-2. **Create OAuth credentials**:
-   - Go to `APIs & Services -> OAuth consent screen`, create a consent screen with yourself as a test user
-   - Go to `Credentials -> Create Credentials -> OAuth Client ID`, select `Desktop app`
-   - Download the credential file and save it as `client_secret.json`
+2. **Create OAuth credentials** in **Google Auth Platform**:
+   - Go to [Overview](https://console.cloud.google.com/auth/overview) -> **Get started** -> set App name & email -> Audience: **External** -> **Create**
+   - Go to [Audience](https://console.cloud.google.com/auth/audience) -> add your Google account under **Test users**
+   - Go to [Clients](https://console.cloud.google.com/auth/clients) -> **Create client** -> select **Desktop app** -> **Create**
+   - Download the credential JSON and save it to `~/.config/yutu/client_secret.json`
 
 3. **Authenticate**:
 
    ```bash
-   yutu auth login --client client_secret.json
+   yutu auth login
    ```
 
    A browser window will open for you to grant YouTube access. After granting permission, a token is saved to `~/.config/yutu/youtube.token.json`.
