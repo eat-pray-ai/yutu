@@ -9,7 +9,7 @@ metadata:
 
 # YouTube
 
-Manage YouTube resources via MCP tool calls — abuseReport, activity, caption, channel, channelBanner, channelSection, comment, commentThread, i18nLanguage, i18nRegion, liveBroadcast, liveChatBan, liveChatMessage, liveChatModerator, liveStream, member, membershipsLevel, playlist, playlistImage, playlistItem, search, subscription, superChatEvent, thirdPartyLink, thumbnail, video, videoAbuseReportReason, videoCategory, videoTrainability, watermark.
+Manage YouTube resources via MCP tool calls — abuseReport, activity, analyticsGroup, analyticsGroupItem, analyticsReport, caption, channel, channelBanner, channelSection, comment, commentThread, i18nLanguage, i18nRegion, liveBroadcast, liveChatBan, liveChatMessage, liveChatModerator, liveStream, member, membershipsLevel, playlist, playlistImage, playlistItem, search, subscription, superChatEvent, thirdPartyLink, thumbnail, video, videoAbuseReportReason, videoCategory, videoTrainability, watermark.
 
 ## Key Principles
 
@@ -23,6 +23,9 @@ Manage YouTube resources via MCP tool calls — abuseReport, activity, caption, 
 ### Read (safe, no side effects)
 
 - `activity-list`
+- `analyticsGroup-list`
+- `analyticsGroupItem-list`
+- `analyticsReport-query`
 - `caption-download`
 - `caption-list`
 - `channel-list`
@@ -53,6 +56,9 @@ Manage YouTube resources via MCP tool calls — abuseReport, activity, caption, 
 ### Write (create or update content)
 
 - `abuseReport-insert`
+- `analyticsGroup-insert`
+- `analyticsGroup-update`
+- `analyticsGroupItem-insert`
 - `caption-insert`
 - `caption-update`
 - `channel-update`
@@ -91,6 +97,8 @@ Manage YouTube resources via MCP tool calls — abuseReport, activity, caption, 
 
 ### Destructive (irreversible deletions — confirm with user first)
 
+- `analyticsGroup-delete`
+- `analyticsGroupItem-delete`
 - `caption-delete`
 - `channelSection-delete`
 - `comment-delete`

@@ -25,20 +25,22 @@ import (
 	"golang.org/x/oauth2"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 const (
-	createSvcFailed   = "create YouTube service"
-	parseUrlFailed    = "parse redirect URL"
-	stateMatchFailed  = "state doesn't match, possible CSRF attack"
-	readPromptFailed  = "read prompt"
-	exchangeFailed    = "exchange token"
-	listenFailed      = "start web server"
-	saveClientFailed  = "save client secret"
-	saveTokenFailed   = "save token"
-	parseTokenFailed  = "parse token"
-	parseClientFailed = "parse client secret"
-	authTimeout       = "authorization timed out after %s"
+	createSvcFailed          = "create YouTube service"
+	createAnalyticsSvcFailed = "create YouTube Analytics service"
+	parseUrlFailed           = "parse redirect URL"
+	stateMatchFailed         = "state doesn't match, possible CSRF attack"
+	readPromptFailed         = "read prompt"
+	exchangeFailed           = "exchange token"
+	listenFailed             = "start web server"
+	saveClientFailed         = "save client secret"
+	saveTokenFailed          = "save token"
+	parseTokenFailed         = "parse token"
+	parseClientFailed        = "parse client secret"
+	authTimeout              = "authorization timed out after %s"
 
 	browserOpenedHint = "Your browser has been opened to an authorization URL. yutu will resume once authorization has been provided.\n%s\n"
 	openBrowserHint   = "It seems that your browser is not open. Go to the following link in your browser:\n%s\n"
@@ -70,6 +72,8 @@ var scopeNames = map[string]string{
 	"Upload":                    youtube.YoutubeUploadScope,
 	"Partner":                   youtube.YoutubepartnerScope,
 	"PartnerChannelAudit":       youtube.YoutubepartnerChannelAuditScope,
+	"AnalyticsReadonly":         youtubeanalytics.YtAnalyticsReadonlyScope,
+	"AnalyticsMonetaryReadonly": youtubeanalytics.YtAnalyticsMonetaryReadonlyScope,
 }
 
 var (
@@ -139,6 +143,23 @@ func (s *svc) GetService() (*youtube.Service, error) {
 	service, err := youtube.NewService(s.ctx, option.WithHTTPClient(client))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", createSvcFailed, err)
+	}
+	if s.saveClient && len(s.clientData) > 0 {
+		if err := saveEncryptedFile(s.clientData, DefaultClientFile, saveClientFailed); err != nil {
+			return nil, err
+		}
+	}
+	return service, nil
+}
+
+func (s *svc) GetAnalyticsService() (*youtubeanalytics.Service, error) {
+	client, err := s.refreshClient()
+	if err != nil {
+		return nil, err
+	}
+	service, err := youtubeanalytics.NewService(s.ctx, option.WithHTTPClient(client))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", createAnalyticsSvcFailed, err)
 	}
 	if s.saveClient && len(s.clientData) > 0 {
 		if err := saveEncryptedFile(s.clientData, DefaultClientFile, saveClientFailed); err != nil {

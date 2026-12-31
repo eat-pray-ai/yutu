@@ -8,6 +8,9 @@ go_library(
     deps = [
         "//cmd/abuseReport",
         "//cmd/activity",
+        "//cmd/analyticsGroup",
+        "//cmd/analyticsGroupItem",
+        "//cmd/analyticsReport",
         "//cmd/caption",
         "//cmd/channel",
         "//cmd/channelBanner",

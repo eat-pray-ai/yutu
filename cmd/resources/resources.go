@@ -6,6 +6,9 @@ package resources
 import (
 	_ "github.com/eat-pray-ai/yutu/cmd/abuseReport"
 	_ "github.com/eat-pray-ai/yutu/cmd/activity"
+	_ "github.com/eat-pray-ai/yutu/cmd/analyticsGroup"
+	_ "github.com/eat-pray-ai/yutu/cmd/analyticsGroupItem"
+	_ "github.com/eat-pray-ai/yutu/cmd/analyticsReport"
 	_ "github.com/eat-pray-ai/yutu/cmd/caption"
 	_ "github.com/eat-pray-ai/yutu/cmd/channel"
 	_ "github.com/eat-pray-ai/yutu/cmd/channelBanner"

@@ -43,7 +43,7 @@ var destructiveVerbs = map[string]bool{
 }
 
 var readOnlyVerbs = map[string]bool{
-	"list": true, "download": true, "getRating": true,
+	"list": true, "download": true, "getRating": true, "query": true,
 }
 
 func classifyVerb(verb string) toolClass {

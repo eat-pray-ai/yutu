@@ -28,6 +28,7 @@ import (
 	"github.com/eat-pray-ai/yutu/pkg/utils"
 	"golang.org/x/oauth2"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 func clientJSON(clientID, redirectURL, tokenURL string) string {
@@ -1266,6 +1267,50 @@ func TestSvc_Logout(t *testing.T) {
 		}
 		if count := strings.Count(out.String(), cfgTokPath); count != 1 {
 			t.Errorf("expected %q once in output (got %d):\n%s", cfgTokPath, count, out.String())
+		}
+	})
+}
+
+func TestResolveScopes_Analytics(t *testing.T) {
+	got, err := ResolveScopes([]string{"AnalyticsReadonly", "AnalyticsMonetaryReadonly"})
+	if err != nil {
+		t.Fatalf("ResolveScopes() error = %v", err)
+	}
+	want := []string{
+		youtubeanalytics.YtAnalyticsReadonlyScope,
+		youtubeanalytics.YtAnalyticsMonetaryReadonlyScope,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("ResolveScopes() = %v, want %v", got, want)
+	}
+}
+
+func TestSvc_GetAnalyticsService(t *testing.T) {
+	t.Run("succeeds with access token", func(t *testing.T) {
+		isolateAuthEnv(t)
+		svc, err := NewY2BService(
+			WithContext(t.Context()),
+			WithToken("test-access-token", nil),
+		).GetAnalyticsService()
+		if err != nil {
+			t.Fatalf("GetAnalyticsService() error = %v", err)
+		}
+		if svc == nil {
+			t.Fatal("GetAnalyticsService() returned nil service")
+		}
+	})
+
+	t.Run("returns error when credentials missing", func(t *testing.T) {
+		isolateAuthEnv(t)
+		t.Chdir(t.TempDir())
+		_, err := NewY2BService(
+			WithContext(t.Context()),
+			WithInteractive(false),
+			WithOAuthClient("", nil),
+			WithToken("", nil),
+		).GetAnalyticsService()
+		if err == nil {
+			t.Fatal("GetAnalyticsService() error = nil, want error")
 		}
 	})
 }
