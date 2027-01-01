@@ -1,0 +1,23 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "analyticsGroup",
+    srcs = ["analyticsGroup.go"],
+    importpath = "github.com/eat-pray-ai/yutu/pkg/analyticsGroup",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//pkg/common",
+        "@com_github_jedib0t_go_pretty_v6//table",
+        "@org_golang_google_api//youtubeanalytics/v2:youtubeanalytics",
+    ],
+)
+
+go_test(
+    name = "analyticsGroup_test",
+    srcs = ["analyticsGroup_test.go"],
+    embed = [":analyticsGroup"],
+    deps = [
+        "//pkg/common",
+        "@org_golang_google_api//youtubeanalytics/v2:youtubeanalytics",
+    ],
+)

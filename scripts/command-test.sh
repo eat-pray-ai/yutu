@@ -70,6 +70,31 @@ echo "======= activity ======="
 echo "------- list -------"
 "$YUTU_PATH" activity list --help
 
+echo "======= analyticsGroup ======="
+"$YUTU_PATH" analyticsGroup --help
+echo "------- delete -------"
+"$YUTU_PATH" analyticsGroup delete --help
+echo "------- insert -------"
+"$YUTU_PATH" analyticsGroup insert --help
+echo "------- list -------"
+"$YUTU_PATH" analyticsGroup list --help
+echo "------- update -------"
+"$YUTU_PATH" analyticsGroup update --help
+
+echo "======= analyticsGroupItem ======="
+"$YUTU_PATH" analyticsGroupItem --help
+echo "------- delete -------"
+"$YUTU_PATH" analyticsGroupItem delete --help
+echo "------- insert -------"
+"$YUTU_PATH" analyticsGroupItem insert --help
+echo "------- list -------"
+"$YUTU_PATH" analyticsGroupItem list --help
+
+echo "======= analyticsReport ======="
+"$YUTU_PATH" analyticsReport --help
+echo "------- query -------"
+"$YUTU_PATH" analyticsReport query --help
+
 echo "======= caption ======="
 "$YUTU_PATH" caption --help
 echo "------- delete -------"

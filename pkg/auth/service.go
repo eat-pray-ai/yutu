@@ -26,6 +26,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 const (
@@ -87,6 +88,7 @@ type svc struct {
 
 type Svc interface {
 	GetService() (*youtube.Service, error)
+	GetAnalyticsService() (*youtubeanalytics.Service, error)
 	Status() (*Status, error)
 	Logout() error
 	Setup() error

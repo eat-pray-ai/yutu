@@ -19,15 +19,19 @@ import (
 	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 type ServiceProvider func(context.Context) (*youtube.Service, error)
+
+type AnalyticsServiceProvider func(context.Context) (*youtubeanalytics.Service, error)
 
 var (
 	// ErrNotFound is returned when an expected YouTube resource does not exist.
 	ErrNotFound = errors.New("not found")
 
-	DefaultServiceProvider ServiceProvider = defaultYouTubeService
+	DefaultServiceProvider          ServiceProvider          = defaultYouTubeService
+	DefaultAnalyticsServiceProvider AnalyticsServiceProvider = defaultYouTubeAnalyticsService
 )
 
 func SetDefaultServiceProvider(provider ServiceProvider) {
@@ -37,16 +41,24 @@ func SetDefaultServiceProvider(provider ServiceProvider) {
 	DefaultServiceProvider = provider
 }
 
+func SetDefaultAnalyticsServiceProvider(provider AnalyticsServiceProvider) {
+	if provider == nil {
+		provider = defaultYouTubeAnalyticsService
+	}
+	DefaultAnalyticsServiceProvider = provider
+}
+
 type Fields struct {
-	Ctx        context.Context  `yaml:"-" json:"-"`
-	Service    *youtube.Service `yaml:"-" json:"-"`
-	Ids        []string         `yaml:"ids" json:"ids,omitempty"`
-	Confirmed  bool             `yaml:"-" json:"confirmed,omitempty"`
-	MaxResults int64            `yaml:"max_results" json:"max_results,omitzero"`
-	Hl         string           `yaml:"hl" json:"hl,omitempty"`
-	ChannelId  string           `yaml:"channel_id" json:"channel_id,omitempty"`
-	Parts      []string         `yaml:"parts" json:"parts,omitempty"`
-	Output     string           `yaml:"output" json:"output,omitempty"`
+	Ctx              context.Context           `yaml:"-" json:"-"`
+	Service          *youtube.Service          `yaml:"-" json:"-"`
+	AnalyticsService *youtubeanalytics.Service `yaml:"-" json:"-"`
+	Ids              []string                  `yaml:"ids" json:"ids,omitempty"`
+	Confirmed        bool                      `yaml:"-" json:"confirmed,omitempty"`
+	MaxResults       int64                     `yaml:"max_results" json:"max_results,omitzero"`
+	Hl               string                    `yaml:"hl" json:"hl,omitempty"`
+	ChannelId        string                    `yaml:"channel_id" json:"channel_id,omitempty"`
+	Parts            []string                  `yaml:"parts" json:"parts,omitempty"`
+	Output           string                    `yaml:"output" json:"output,omitempty"`
 
 	OBOCO string `yaml:"on_behalf_of_content_owner" json:"on_behalf_of_content_owner,omitempty"`
 }
@@ -79,6 +91,24 @@ func (d *Fields) EnsureService() error {
 	return nil
 }
 
+func (d *Fields) EnsureAnalyticsService() error {
+	if d.AnalyticsService != nil {
+		return nil
+	}
+
+	ctx := d.Ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	svc, err := DefaultAnalyticsServiceProvider(ctx)
+	if err != nil {
+		return err
+	}
+	d.AnalyticsService = svc
+	return nil
+}
+
 func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 	// MCP OAuth path: use access token from auth middleware context.
 	if tokenInfo := sdkauth.TokenInfoFromContext(ctx); tokenInfo != nil {
@@ -106,6 +136,33 @@ func defaultYouTubeService(ctx context.Context) (*youtube.Service, error) {
 	return svc, nil
 }
 
+func defaultYouTubeAnalyticsService(ctx context.Context) (*youtubeanalytics.Service, error) {
+	// MCP OAuth path: use access token from auth middleware context.
+	if tokenInfo := sdkauth.TokenInfoFromContext(ctx); tokenInfo != nil {
+		rawToken, ok := tokenInfo.Extra["access_token"].(string)
+		if !ok || rawToken == "" {
+			return nil, errors.New("token info present but missing access_token")
+		}
+		ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: rawToken})
+		client := oauth2.NewClient(ctx, ts)
+		svc, err := youtubeanalytics.NewService(ctx, option.WithHTTPClient(client))
+		if err != nil {
+			return nil, fmt.Errorf("create YouTube Analytics service: %w", err)
+		}
+		return svc, nil
+	}
+
+	// File-based auth path (CLI / stdio mode).
+	svc, err := auth.NewY2BService(
+		auth.WithOAuthClient("", pkg.Root.FS()),
+		auth.WithToken("", pkg.Root.FS()),
+	).GetAnalyticsService()
+	if err != nil {
+		return nil, fmt.Errorf("create YouTube Analytics service: %w", err)
+	}
+	return svc, nil
+}
+
 type HasFields interface {
 	GetFields() *Fields
 	EnsureService() error
@@ -126,6 +183,12 @@ func WithOutput[T HasFields](output string) func(T) {
 func WithService[T HasFields](svc *youtube.Service) func(T) {
 	return func(t T) {
 		t.GetFields().Service = svc
+	}
+}
+
+func WithAnalyticsService[T HasFields](svc *youtubeanalytics.Service) func(T) {
+	return func(t T) {
+		t.GetFields().AnalyticsService = svc
 	}
 }
 

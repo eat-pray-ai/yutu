@@ -1,0 +1,29 @@
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+go_library(
+    name = "analyticsReport",
+    srcs = [
+        "analyticsReport.go",
+        "query.go",
+    ],
+    importpath = "github.com/eat-pray-ai/yutu/cmd/analyticsReport",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//cmd",
+        "//pkg",
+        "//pkg/analyticsReport",
+        "//pkg/utils",
+        "@com_github_eat_pray_ai_cobra_mcp//:cobra-mcp",
+        "@com_github_google_jsonschema_go//jsonschema",
+        "@com_github_modelcontextprotocol_go_sdk//mcp",
+        "@com_github_spf13_cobra//:cobra",
+        "@com_github_spf13_pflag//:pflag",
+    ],
+)
+
+go_test(
+    name = "analyticsReport_test",
+    srcs = ["query_test.go"],
+    embed = [":analyticsReport"],
+    deps = ["@com_github_spf13_cobra//:cobra"],
+)

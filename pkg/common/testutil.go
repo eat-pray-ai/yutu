@@ -16,6 +16,7 @@ import (
 	"github.com/eat-pray-ai/yutu/pkg"
 	"google.golang.org/api/option"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 var errWriteFailed = errors.New("write failed")
@@ -60,6 +61,24 @@ func NewTestService(t *testing.T, handler http.Handler) *youtube.Service {
 	)
 	if err != nil {
 		t.Fatalf("failed to create youtube service: %v", err)
+	}
+	return svc
+}
+
+// NewTestAnalyticsService creates a youtubeanalytics.Service backed by the given
+// handler for testing. It registers cleanup of the test server automatically.
+func NewTestAnalyticsService(t *testing.T, handler http.Handler) *youtubeanalytics.Service {
+	t.Helper()
+	ts := httptest.NewTestServer(t, handler)
+
+	svc, err := youtubeanalytics.NewService(
+		t.Context(),
+		option.WithEndpoint(ts.URL),
+		option.WithHTTPClient(ts.Client()),
+		option.WithAPIKey("test-key"),
+	)
+	if err != nil {
+		t.Fatalf("failed to create youtube analytics service: %v", err)
 	}
 	return svc
 }

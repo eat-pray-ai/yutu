@@ -22,6 +22,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/table"
 	sdkauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"google.golang.org/api/youtube/v3"
+	"google.golang.org/api/youtubeanalytics/v2"
 )
 
 // testResource is a minimal type that satisfies HasFields for option testing.
@@ -379,6 +380,7 @@ func TestWithMaxResults(t *testing.T) {
 func TestFields_Options(t *testing.T) {
 	ctx := context.WithValue(t.Context(), providerContextKey{}, "value")
 	svc := &youtube.Service{}
+	analyticsSvc := &youtubeanalytics.Service{}
 	ids := []string{"id1", "id2", "id3"}
 	parts := []string{"snippet", "contentDetails"}
 
@@ -393,6 +395,7 @@ func TestFields_Options(t *testing.T) {
 		WithParts[*testResource](parts),
 		WithOutput[*testResource]("json"),
 		WithService[*testResource](svc),
+		WithAnalyticsService[*testResource](analyticsSvc),
 		WithHl[*testResource]("en"),
 		WithChannelId[*testResource]("chan-123"),
 		WithOBOCO[*testResource]("owner-456"),
@@ -400,10 +403,108 @@ func TestFields_Options(t *testing.T) {
 		opt(r)
 	}
 
-	if r.Ctx != ctx || r.Service != svc || r.Output != "json" || r.Hl != "en" || r.ChannelId != "chan-123" || r.OBOCO != "owner-456" {
+	if r.Ctx != ctx || r.Service != svc || r.AnalyticsService != analyticsSvc || r.Output != "json" || r.Hl != "en" || r.ChannelId != "chan-123" || r.OBOCO != "owner-456" {
 		t.Errorf("Fields options mismatch: %+v", r.Fields)
 	}
 	if !slices.Equal(r.Ids, ids) || !slices.Equal(r.Parts, parts) {
 		t.Errorf("Fields slices mismatch: ids=%v parts=%v", r.Ids, r.Parts)
+	}
+}
+
+func TestFields_EnsureAnalyticsService(t *testing.T) {
+	t.Run("service already set", func(t *testing.T) {
+		svc := &youtubeanalytics.Service{}
+		f := &Fields{AnalyticsService: svc}
+		if err := f.EnsureAnalyticsService(); err != nil {
+			t.Errorf("EnsureAnalyticsService() error = %v, want nil", err)
+		}
+		if f.AnalyticsService != svc {
+			t.Error("EnsureAnalyticsService() changed AnalyticsService pointer")
+		}
+	})
+
+	t.Run("uses DefaultAnalyticsServiceProvider", func(t *testing.T) {
+		originalProvider := DefaultAnalyticsServiceProvider
+		t.Cleanup(func() { DefaultAnalyticsServiceProvider = originalProvider })
+
+		wantSvc := &youtubeanalytics.Service{}
+		ctx := context.WithValue(t.Context(), providerContextKey{}, "analytics-user")
+		var called bool
+		SetDefaultAnalyticsServiceProvider(func(gotCtx context.Context) (*youtubeanalytics.Service, error) {
+			called = true
+			if gotCtx != ctx {
+				t.Errorf("AnalyticsServiceProvider context = %p, want %p", gotCtx, ctx)
+			}
+			return wantSvc, nil
+		})
+
+		f := &Fields{}
+		f.SetContext(ctx)
+		if err := f.EnsureAnalyticsService(); err != nil {
+			t.Fatalf("EnsureAnalyticsService() error = %v, want nil", err)
+		}
+		if !called || f.AnalyticsService != wantSvc {
+			t.Error("EnsureAnalyticsService() did not invoke provider and assign service")
+		}
+	})
+
+	t.Run("falls back without context", func(t *testing.T) {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("YUTU_CLIENT", "")
+		t.Setenv("YUTU_TOKEN", "")
+		t.Chdir(t.TempDir())
+
+		f := &Fields{}
+		if err := f.EnsureAnalyticsService(); err == nil {
+			t.Fatal("expected credential error when no credentials exist, got nil")
+		}
+	})
+
+	t.Run("uses MCP bearer token from context", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			extra   map[string]any
+			wantErr bool
+		}{
+			{name: "valid access token", extra: map[string]any{"access_token": "tok"}},
+			{name: "missing access token", extra: map[string]any{}, wantErr: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				mw := sdkauth.RequireBearerToken(func(context.Context, string, *http.Request) (*sdkauth.TokenInfo, error) {
+					return &sdkauth.TokenInfo{
+						Expiration: time.Now().Add(time.Hour),
+						Extra:      tc.extra,
+					}, nil
+				}, nil)
+				var f Fields
+				var err error
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.Header.Set("Authorization", "Bearer tok")
+				mw(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+					f.SetContext(r.Context())
+					err = f.EnsureAnalyticsService()
+				})).ServeHTTP(httptest.NewRecorder(), req)
+				if (err != nil) != tc.wantErr {
+					t.Fatalf("EnsureAnalyticsService() error = %v, wantErr %v", err, tc.wantErr)
+				}
+				if !tc.wantErr && f.AnalyticsService == nil {
+					t.Error("EnsureAnalyticsService() did not initialize AnalyticsService")
+				}
+			})
+		}
+	})
+}
+
+func TestSetDefaultAnalyticsServiceProvider_NilRestoresDefault(t *testing.T) {
+	originalProvider := DefaultAnalyticsServiceProvider
+	t.Cleanup(func() { DefaultAnalyticsServiceProvider = originalProvider })
+
+	SetDefaultAnalyticsServiceProvider(func(context.Context) (*youtubeanalytics.Service, error) {
+		return &youtubeanalytics.Service{}, nil
+	})
+	SetDefaultAnalyticsServiceProvider(nil)
+
+	if DefaultAnalyticsServiceProvider == nil {
+		t.Fatal("DefaultAnalyticsServiceProvider is nil")
 	}
 }
